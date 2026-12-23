@@ -9,7 +9,7 @@ import type { RunCli } from './cliRunner';
 import type { Official } from './official';
 import { notebookName } from './officialTools';
 import { reply } from './results';
-import { listFolder, readableSize, withStaging, type FolderContent } from './upload';
+import { isPrivateFile, listFolder, readableSize, withStaging, type FolderContent } from './upload';
 
 const invalid = (message: string, next = 'Correct the request and try again.') =>
   new KkhError('INVALID_REQUEST', message, next);
@@ -269,7 +269,10 @@ export function registerDataTools(
         if (file) {
           const info = isAbsolute(file) ? await stat(file).catch(() => null) : null;
           if (!info?.isFile()) throw invalid(`"${file}" is not a file. Use an absolute path.`);
-          what = { label: 'File', value: `${basename(file)} (${readableSize(info.size)})` };
+          if (isPrivateFile(basename(file))) {
+            throw invalid(`"${basename(file)}" looks like a hidden or credential file.`);
+          }
+          what = { label: 'File', value: `${file} (${readableSize(info.size)})` };
         } else {
           what = {
             label: 'Notebook',

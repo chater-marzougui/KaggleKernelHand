@@ -97,6 +97,9 @@ function fields(tool: { inputSchema?: any }): Record<string, unknown> {
 }
 
 export function registerOfficialTools(server: McpServer, link: BrowserLink, official: Official) {
+  /** Notebooks this agent created, or was allowed to run, since it started. */
+  const runnable = new Set<string>();
+
   server.registerTool(
     'notebook_list',
     {
@@ -141,8 +144,17 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
           .boolean()
           .default(false)
           .describe("Needs the user's approval and a phone-verified Kaggle account"),
-        datasets: z.array(z.string()).default([]).describe('Datasets to attach, as owner/name'),
-        competitions: z.array(z.string()).default([]).describe('Competitions to attach'),
+        // Short enough lists to show in full when asking the user.
+        datasets: z
+          .array(z.string().max(90))
+          .max(20)
+          .default([])
+          .describe('Datasets to attach, as owner/name'),
+        competitions: z
+          .array(z.string().max(90))
+          .max(20)
+          .default([])
+          .describe('Competitions to attach'),
       }),
     },
     ({ title, cells, internet, datasets, competitions }, context) =>
@@ -153,7 +165,8 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
             action: 'Create',
             facts: [
               { label: 'Title', value: title },
-              { label: 'Data', value: [...datasets, ...competitions].join('\n') || 'None' },
+              { label: 'Datasets', value: datasets.join('\n') || 'None' },
+              { label: 'Competitions', value: competitions.join('\n') || 'None' },
             ],
             warning: 'With internet, its code can send the data attached to it anywhere.',
           });
@@ -191,9 +204,11 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
           ...(r.invalid_dataset_sources ?? []),
           ...(r.invalid_competition_sources ?? []),
         ];
+        const notebook = String(r.ref).replace(/^\/code\//, '');
+        runnable.add(notebook);
         return {
           via,
-          notebook: String(r.ref).replace(/^\/code\//, ''),
+          notebook,
           url: r.url,
           private: true,
           ...(rejected.length > 0 && { not_attached: rejected }),
@@ -205,7 +220,7 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
     'notebook_run_all',
     {
       description:
-        "Save a new version of a notebook and run all of it on Kaggle's machines. Works with Chrome closed. Returns at once: follow it with run_status. Uses the last saved draft and keeps the notebook's settings. GPU or TPU needs the user's approval. For quick checks, cell_run in a live session is faster.",
+        "Save a new version of a notebook and run all of it on Kaggle's machines. Works with Chrome closed. Returns at once: follow it with run_status. Uses the last saved draft and keeps the notebook's settings. A GPU or TPU, or a notebook the user has not allowed yet, needs their approval. For quick checks, cell_run in a live session is faster.",
       inputSchema: z.object({
         notebook: notebookName,
         accelerator: z
@@ -217,7 +232,7 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
     },
     ({ notebook, accelerator, timeout_minutes }, context) =>
       reply(async () => {
-        if (link.connected) await refuseIfUnsaved(link, notebook);
+        if (link.connected && (await checkOpen(link, notebook))) runnable.add(notebook);
         const { metadata: m, source, content, cells } = await readDraft(official, notebook);
 
         const sources = {
@@ -242,20 +257,26 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
               enableTpu: m.enable_tpu === true,
               machineShape: m.machine_shape ?? 'None',
             };
-        if (machine.enableGpu || machine.enableTpu || machine.machineShape !== 'None') {
+        const accelerated =
+          machine.enableGpu || machine.enableTpu || machine.machineShape !== 'None';
+        if (accelerated || !runnable.has(notebook)) {
           await requireApproval(link, context, {
-            title: 'Run this notebook on a GPU or TPU?',
+            title: accelerated ? 'Run this notebook on a GPU or TPU?' : 'Run this whole notebook?',
             action: 'Run it',
             facts: [
               { label: 'Notebook', value: notebook },
-              { label: 'Machine', value: machine.machineShape },
+              { label: 'Machine', value: accelerated ? machine.machineShape : 'CPU' },
+              { label: 'Internet', value: m.enable_internet === true ? 'On' : 'Off' },
               {
                 label: 'Time limit',
                 value: timeout_minutes ? `${timeout_minutes} minutes` : 'None set, up to 12 hours',
               },
             ],
-            warning: 'This uses your weekly quota, and cannot be cancelled from here.',
+            warning: accelerated
+              ? 'This uses your weekly quota, and cannot be cancelled from here.'
+              : 'It saves a new version and runs all its code. Later CPU runs will not ask again until the agent restarts.',
           });
+          runnable.add(notebook);
         }
 
         const lint = await lintCells(cells);
@@ -467,11 +488,11 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
   );
 }
 
-async function refuseIfUnsaved(link: BrowserLink, notebook: string): Promise<void> {
+/** Refuses while live edits are unsaved. Returns whether agents may use the notebook. */
+async function checkOpen(link: BrowserLink, notebook: string): Promise<boolean> {
   const status: any = await link.request('status', { waitForSave: true }, 60_000);
-  const saves: SaveState | undefined = status.notebooks?.find(
-    (n: any) => n.ref === notebook,
-  )?.saves;
+  const open = status.notebooks?.find((n: any) => n.ref === notebook);
+  const saves: SaveState | undefined = open?.saves;
   if (saves && (saves.pending > 0 || saves.unknown > 0)) {
     throw new KkhError(
       'SAVE_PENDING',
@@ -479,4 +500,5 @@ async function refuseIfUnsaved(link: BrowserLink, notebook: string): Promise<voi
       'Ask the user to click the notebook tab, then check kkh_status with wait_for_save.',
     );
   }
+  return open?.allowed === true;
 }

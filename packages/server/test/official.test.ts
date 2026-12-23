@@ -187,6 +187,10 @@ it('asks before creating a notebook with internet access', async () => {
   const no = await setup({ elicit: 'decline' });
   expect((await no.call('notebook_create', args)).text).toMatch(/^APPROVAL_DENIED/);
   expect(no.calls).toEqual([]);
+  const many = Array.from({ length: 21 }, (_, i) => `me/d${i}`);
+  // More than the question can show in full.
+  expect((await no.call('notebook_create', { ...args, datasets: many })).isError).toBe(true);
+  expect(no.calls).toEqual([]);
   await client.close();
   const yes = await setup({ elicit: 'accept' });
   await yes.call('notebook_create', args);
@@ -197,7 +201,7 @@ describe('running a whole notebook', () => {
   const answers = { save_notebook: () => ({ ref: '/code/me/nb', version_number: 4 }) };
 
   it('sends every current setting back, because Kaggle drops what is left out', async () => {
-    const { call, calls } = await setup({ answers });
+    const { call, calls } = await setup({ answers, elicit: 'accept' });
     const r = await call('notebook_run_all', { notebook: REF });
     expect(r.json()).toMatchObject({ version: 4 });
     expect(r.json().lint[0]).toMatchObject({ cell: 2, code: 'F821' });
@@ -220,6 +224,7 @@ describe('running a whole notebook', () => {
 
   it('keeps a public notebook public and a private one private', async () => {
     const { call, calls } = await setup({
+      elicit: 'accept',
       answers: { ...answers, get_notebook_info: () => draft({ is_private: false }) },
     });
     await call('notebook_run_all', { notebook: REF });
@@ -272,6 +277,34 @@ describe('running a whole notebook', () => {
       enableGpu: true,
       machineShape: 'NvidiaTeslaT4',
     });
+  });
+
+  it('asks before running a notebook the user has not allowed, once', async () => {
+    const none = await setup({ answers });
+    const refused = await none.call('notebook_run_all', { notebook: REF });
+    expect(refused.text).toMatch(/^APPROVAL_UNAVAILABLE/);
+    expect(none.calls.some((c) => c.name === 'save_notebook')).toBe(false);
+    await client.close();
+
+    let asked = 0;
+    const { call } = await setup({
+      answers,
+      live: (method) => {
+        if (method !== 'approve') return { notebooks: [] };
+        asked++;
+        return { approved: true };
+      },
+    });
+    await call('notebook_run_all', { notebook: REF });
+    await call('notebook_run_all', { notebook: REF });
+    expect(asked).toBe(1);
+  });
+
+  it('runs a notebook it created itself without asking', async () => {
+    const { call, calls } = await setup({ answers });
+    await call('notebook_create', { title: 'My own', cells: [{ type: 'code', source: '1' }] });
+    await call('notebook_run_all', { notebook: REF });
+    expect(calls.filter((c) => c.name === 'save_notebook')).toHaveLength(2);
   });
 
   it('asks in Chrome when the extension is connected', async () => {

@@ -8,7 +8,7 @@ export function approvalFor(
   params: Record<string, any>,
   context: {
     accelerator?: string | null;
-    /** Cells of the user's that agents deleted lately without asking. */
+    /** How many of the user's cells agents deleted lately without asking. */
     recentDeletions?: number;
     /** How many of the user's cells this edit deletes. */
     countedDeletions?: number;
@@ -25,12 +25,9 @@ export function approvalFor(
     };
   }
   if (method === 'edit') {
-    const count = (params.ops as { op: string }[]).filter((o) => o.op === 'delete').length;
+    const count = context.countedDeletions ?? 0;
     const recent = context.recentDeletions ?? 0;
-    if (
-      count > MAX_FREE_DELETIONS ||
-      (context.countedDeletions && recent + count > MAX_FREE_DELETIONS)
-    ) {
+    if (count > 0 && recent + count > MAX_FREE_DELETIONS) {
       const cells = `${count}${recent ? ' more' : ''} cell${count === 1 ? '' : 's'}`;
       return {
         title: `Delete ${cells}?`,

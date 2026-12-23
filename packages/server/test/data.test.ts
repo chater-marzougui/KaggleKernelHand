@@ -247,7 +247,7 @@ describe('submitting to a competition', () => {
     expect(r.failed).toBe(false);
     const text = [asked[0]!.title, ...asked[0]!.details].join('\n');
     expect(text).toContain('Titanic');
-    expect(text).toContain('train.csv');
+    expect(text).toContain(file);
     expect(text).toContain('8 of 10');
     expect(runs.at(-1)).toEqual([
       'competitions',
@@ -259,6 +259,17 @@ describe('submitting to a competition', () => {
       'first',
       '-q',
     ]);
+  });
+
+  it('never submits a credential or hidden file', async () => {
+    const { call, asked } = await setup({ official, cli: ok });
+    for (const name of ['id_rsa', '.env', 'kaggle.json']) {
+      const file = join(folder, name);
+      writeFileSync(file, 'SECRET');
+      const r = await call('competition_submit', { competition: 'titanic', message: 'm', file });
+      expect(r.text).toMatch(/^INVALID_REQUEST/);
+    }
+    expect(asked).toEqual([]);
   });
 
   it('submits a notebook version', async () => {

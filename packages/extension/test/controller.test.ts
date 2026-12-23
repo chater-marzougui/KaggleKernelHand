@@ -152,6 +152,26 @@ describe('approval', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it('does not count deletions that were refused', async () => {
+    const { c, asked, edit, state } = setup();
+    edit.run = () => {
+      throw new Error('CELL_CHANGED');
+    };
+    await c.handle('edit', { ref: REF, ops: deletions(5) }, 's1').catch(() => {});
+    edit.run = () => void state.revision++;
+    await c.handle('edit', { ref: REF, ops: deletions(5) }, 's1');
+    expect(asked).toEqual([]);
+  });
+
+  it('counts deletions already under way, so they cannot be raced', async () => {
+    const { c, asked } = setup();
+    await Promise.all([
+      c.handle('edit', { ref: REF, ops: deletions(5) }, 's1'),
+      c.handle('edit', { ref: REF, ops: deletions(10).slice(5) }, 's1'),
+    ]);
+    expect(asked).toHaveLength(1);
+  });
+
   it('does not count cells the agent added itself', async () => {
     const { c, asked, edit } = setup();
     const add = { op: 'insert', after: 'end', type: 'code', source: '' };
@@ -159,10 +179,13 @@ describe('approval', () => {
     edit.result = { cells };
     await c.handle('edit', { ref: REF, ops: cells.map(() => add) }, 's1');
     edit.result = undefined;
-    for (const from of [0, 4, 8]) {
-      await c.handle('edit', { ref: REF, ops: deletions(from + 4).slice(from) }, 's1');
-    }
+    await c.handle('edit', { ref: REF, ops: deletions(12) }, 's1');
     expect(asked).toEqual([]);
+    // Five of the user's cells are still free, and only those are counted.
+    await c.handle('edit', { ref: REF, ops: deletions(17) }, 's1');
+    expect(asked).toEqual([]);
+    await c.handle('edit', { ref: REF, ops: deletions(18).slice(17) }, 's1');
+    expect(asked).toEqual(['Delete 1 more cell?']);
   });
 
   it('asks before a restart but not an interrupt', async () => {
@@ -282,6 +305,7 @@ describe('questions from the server', () => {
     expect(q!.tone).toBe('normal');
     expect(q!.facts).toHaveLength(12);
     expect(q!.facts[0]!.value.length).toBeLessThanOrEqual(2000);
+    expect(q!.facts[0]!.value).toContain('not all shown');
     expect(q!.warning).toBeUndefined();
   });
 

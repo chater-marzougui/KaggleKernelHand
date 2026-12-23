@@ -128,3 +128,9 @@ internet, or creating a notebook with it, now asks; and deletions are counted ov
 an hour, so they cannot be split into small batches. Cells the agent added itself
 are not counted. Still by design: an agent may rewrite cells in an allowed
 notebook without asking.
+
+An independent review then found five more problems, all fixed: long lists could be
+cut in a question without saying so; refused deletions were counted; the agent's
+own cells were counted in one batch; a submission showed only the file's name, and
+credential files were not refused; and a CPU run of any notebook started without
+asking.

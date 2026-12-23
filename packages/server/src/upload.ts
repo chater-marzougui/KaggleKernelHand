@@ -7,6 +7,9 @@ const FOLDERS = new Set(['node_modules', '__pycache__', 'venv', 'env', 'dataset-
 const SECRETS =
   /^(kaggle\.json|access_token|credentials?(\..*)?|secrets?(\..*)?|id_(rsa|dsa|ecdsa|ed25519).*|service[-_]?account.*\.json|.*\.(env|pem|key|ppk|p12|pfx|jks|keystore))$/i;
 
+/** Hidden files and common credential files never leave the computer. */
+export const isPrivateFile = (name: string) => name.startsWith('.') || SECRETS.test(name);
+
 export interface FolderContent {
   files: { path: string; size: number }[];
   leftOut: string[];
@@ -23,7 +26,7 @@ export async function listFolder(folder: string): Promise<FolderContent> {
   const walk = async (inside: string): Promise<void> => {
     for (const e of await readdir(join(folder, inside), { withFileTypes: true })) {
       const path = inside ? `${inside}/${e.name}` : e.name;
-      const skip = e.name.startsWith('.') || FOLDERS.has(e.name) || SECRETS.test(e.name);
+      const skip = isPrivateFile(e.name) || FOLDERS.has(e.name);
       if (skip || !(e.isFile() || e.isDirectory())) {
         leftOut.push(e.isDirectory() ? `${path}/` : path);
       } else if (e.isDirectory()) await walk(path);

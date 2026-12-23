@@ -42,8 +42,11 @@ kaggle.com/settings/api.
 
 ## What agents can and cannot do
 
-- They can only touch notebooks you allow, asked once per notebook. You can turn
-  each one off, or stop everything, from the extension's popup.
+- In Chrome they can only touch notebooks you allow, asked once per notebook. They
+  can read your saved notebooks through Kaggle, but running one you have not
+  allowed asks first. You can turn
+  each one off, or stop all access through Chrome, from the extension's popup. To
+  stop an agent's work through Kaggle's own tools, stop the agent.
 - You are asked before anything that uses a GPU or TPU, turning on internet, a
   kernel restart, deleting more than five of your cells within an hour, and any official Kaggle tool that
   changes something. The question appears in Chrome, or in your agent if Chrome

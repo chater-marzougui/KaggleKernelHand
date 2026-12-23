@@ -1,4 +1,4 @@
-import { KkhError, type Method, type Question, type SaveState } from '@kkh/protocol';
+import { KkhError, shorten, type Method, type Question, type SaveState } from '@kkh/protocol';
 import { approvalFor } from './policy';
 
 export interface OpenNotebook {
@@ -77,7 +77,10 @@ function tidy(p: Record<string, any>): Question {
   return {
     title: text(p.title, 200),
     action: typeof p.action === 'string' && p.action ? text(p.action, 40) : 'Approve',
-    facts: facts.map((f: any) => ({ label: text(f?.label, 40), value: text(f?.value, 2000) })),
+    facts: facts.map((f: any) => ({
+      label: text(f?.label, 40),
+      value: shorten(String(f?.value), 2000, 'not all shown'),
+    })),
     ...(typeof p.warning === 'string' && { warning: text(p.warning, 600) }),
     tone: p.tone === 'danger' ? 'danger' : 'normal',
   };
@@ -299,12 +302,22 @@ export class Controller {
           (o: { op: string; cell: string }) => o.op === 'delete' && !this.added.has(o.cell),
         ).length;
         const recent = (this.deleted.get(params.ref) ?? []).filter((t) => Date.now() - t < HOUR_MS);
+        // Counted before anything else, so that two edits at once cannot both be free.
+        const counted = [...recent, ...Array<number>(theirs).fill(Date.now())];
+        this.deleted.set(params.ref, counted);
+        const giveBack = (n: number) => {
+          const list = this.deleted.get(params.ref) ?? [];
+          this.deleted.set(params.ref, list.slice(0, Math.max(0, list.length - n)));
+        };
         const asked = await this.ask(method, params, {
           recentDeletions: recent.length,
           countedDeletions: theirs,
+        }).catch((e) => {
+          giveBack(theirs);
+          throw e;
         });
-        const now = Array<number>(theirs).fill(Date.now());
-        this.deleted.set(params.ref, asked ? [] : [...recent, ...now]);
+        if (asked) this.deleted.set(params.ref, []);
+        let failed = true;
         const deletions = params.ops.filter((o: { op: string }) => o.op === 'delete').length;
         const before = (await this.state(tabId)).revision;
         try {
@@ -322,10 +335,15 @@ export class Controller {
               const cell = result?.cells?.[i]?.cell;
               if (o.op === 'insert' && cell) this.added.add(cell);
             });
+          failed = false;
           return result;
         } finally {
           // Also after a failure: part of the batch may have been applied.
           const after = await this.state(tabId).catch(() => null);
+          if (failed && !asked && after) {
+            // Give back the deletions that cannot have happened.
+            giveBack(Math.max(0, theirs - (after.revision - before)));
+          }
           if (after?.revision !== before) {
             await this.browser.call(tabId, 'page', 'markEdit').catch(() => {});
           }

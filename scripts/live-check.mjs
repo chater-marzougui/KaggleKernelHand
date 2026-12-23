@@ -126,7 +126,7 @@ try {
     `${saved.seconds}s, ${JSON.stringify(mine?.saves)}`,
   );
 
-  console.log('\n>>> Chrome will ask to restart the kernel. Press APPROVE.');
+  console.log('\n>>> Chrome will ask to restart the kernel. Press RESTART.');
   const restart = await call('kernel_control', { action: 'restart' });
   const gone = await call('code_run', { code: 'print(kkh_check)' });
   check(
@@ -135,16 +135,14 @@ try {
     restart.failed ? restart.text : `${restart.seconds}s`,
   );
 
-  await insert(...[1, 2, 3].map((n) => `# kkh_check spare ${n}`));
-  console.log('\n>>> Chrome will ask to delete 6 cells. Press DECLINE.');
-  const cells = await ours();
-  const many = await call('notebook_edit', {
-    operations: cells.map((c) => ({ op: 'delete', cell: c.cell, hash: c.hash })),
-  });
+  await call('code_run', { code: 'kkh_check = 7' });
+  console.log("\n>>> Chrome will ask to restart the kernel again. Press DON'T ALLOW.");
+  const declined = await call('kernel_control', { action: 'restart' });
+  const kept = await call('code_run', { code: 'print(kkh_check)' });
   check(
     'respect a refusal',
-    many.text.startsWith('APPROVAL_DENIED') && (await ours()).length === cells.length,
-    many.text.slice(0, 60),
+    declined.text.startsWith('APPROVAL_DENIED') && kept.data?.output.text.trim() === '7',
+    declined.text.slice(0, 60),
   );
 } catch (e) {
   failures++;
