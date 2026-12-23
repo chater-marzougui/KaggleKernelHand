@@ -134,3 +134,6 @@ cut in a question without saying so; refused deletions were counted; the agent's
 own cells were counted in one batch; a submission showed only the file's name, and
 credential files were not refused; and a CPU run of any notebook started without
 asking.
+
+With these fixes, all three live checks passed again: notebook 17, official tools
+12, datasets 18.
