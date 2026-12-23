@@ -30,6 +30,9 @@ wherever they work and a Chrome extension for the rest.
 - Remote or multi-user hosting: the server runs on the user's machine
 - Firefox or Safari
 - Deleting whole notebooks or datasets in the first version: do that on Kaggle
+- Cancelling a full run: the official tool needs a session number that Kaggle
+  does not reveal
+- Attaching models: they need a variation chosen by hand
 
 ### Anti-goals: a failure even if it works
 
@@ -131,19 +134,19 @@ means the user must approve (section 6).
 
 ### Environment
 
-| Tool              | Does                                                    | Backend | Ask                |
-| ----------------- | ------------------------------------------------------- | ------- | ------------------ |
-| `session_control` | Start or stop the interactive session                   | live    | start with GPU/TPU |
-| `environment_set` | Accelerator, internet                                   | live    | GPU/TPU            |
-| `inputs_attach`   | Attach a dataset, model, competition or notebook output | live    | no                 |
+| Tool              | Does                                                               | Backend | Ask                |
+| ----------------- | ------------------------------------------------------------------ | ------- | ------------------ |
+| `session_control` | Start or stop the interactive session                              | live    | start with GPU/TPU |
+| `environment_set` | Accelerator, internet                                              | live    | GPU/TPU            |
+| `notebook_inputs` | List, attach or detach datasets, competitions and notebook outputs | live    | no                 |
 
 ### Data and competitions
 
-| Tool                 | Does                                     | Backend  | Ask                                       |
-| -------------------- | ---------------------------------------- | -------- | ----------------------------------------- |
-| `dataset_create`     | New dataset from a local folder, private | CLI      | yes: uploads local files                  |
-| `dataset_update`     | New version from a local folder          | CLI      | yes                                       |
-| `competition_submit` | Submit a file or notebook version        | official | yes, shows remaining submissions if known |
+| Tool                 | Does                                     | Backend | Ask                                       |
+| -------------------- | ---------------------------------------- | ------- | ----------------------------------------- |
+| `dataset_create`     | New dataset from a local folder, private | CLI     | yes: uploads local files                  |
+| `dataset_update`     | New version from a local folder          | CLI     | yes                                       |
+| `competition_submit` | Submit a file or notebook version        | CLI     | yes, shows remaining submissions if known |
 
 ### Everything else
 
@@ -301,7 +304,7 @@ Every failure returns a code, one plain sentence, and what to do next:
 If the connection drops during an edit or run, the result is "unknown" and the
 agent is told to read the notebook again. Edits are never retried automatically.
 
-The CLI is needed only for dataset upload. If it is
+The CLI is needed only for dataset uploads and submissions. If it is
 missing, those tools return `CLI_MISSING` and the rest work.
 
 ## 8. Linting

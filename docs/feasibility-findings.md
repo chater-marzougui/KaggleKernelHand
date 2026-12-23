@@ -92,3 +92,21 @@ status of a queued run, so an empty answer means "queued".
 
 Not checked live: TPU runs, and questions asked through the agent's own prompt
 when Chrome is not connected (covered by automated tests).
+
+## Phase 3 live results
+
+`scripts/live-check-data.mjs` passed all 18 checks: folder to dataset, new
+version, notebook run on the updated data, internet and GPU settings, attaching
+and detaching, and a declined submission.
+
+Learned on the way:
+
+- The Add Input panel replaces the whole sidebar, so attached data cannot be seen
+  until it is closed with its own Close button. Escape hides the sidebar.
+- The accelerator stored in the notebook file can be missing or old. The approval
+  for GPU use therefore reads the setting shown on the page.
+- `kaggle datasets metadata` writes a file that `kaggle datasets version` does not
+  accept, so the details are rewritten.
+
+Not checked live: an approved competition submission, attaching competition data
+or a notebook's output, a live GPU session, and TPUs.

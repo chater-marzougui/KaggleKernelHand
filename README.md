@@ -6,6 +6,8 @@ Lets an AI agent work on Kaggle the way you do:
   output and plots as they appear
 - **With Chrome closed:** create notebooks, run them in full, read logs and
   download results
+- **Machines and data:** choose a GPU or TPU, switch internet, attach data, and
+  turn a local folder into a private dataset
 - **Everything else:** find and call any of Kaggle's official tools, such as
   competitions, submissions and models
 
@@ -26,6 +28,9 @@ You need Node 22+ and Chrome 116+.
 
 The extension connects within 30 seconds of the agent starting.
 
+Uploading datasets and submitting also need the official Kaggle CLI:
+`pip install kaggle`.
+
 The tools that work without Chrome use your Kaggle API token, from
 `~/.kaggle/access_token` or `KAGGLE_API_TOKEN`. Create one at
 kaggle.com/settings/api.
@@ -38,7 +43,10 @@ kaggle.com/settings/api.
   deleting more than five cells at once, and any official Kaggle tool that
   changes something. The question appears in Chrome, or in your agent if Chrome
   is not connected.
-- Notebooks they create are private. A full run keeps a notebook's settings.
+- Uploading files and submitting to a competition always ask. You see the file
+  list first. Hidden files and common credential files are never uploaded, but do
+  check the list.
+- Notebooks and datasets they create are private. A full run keeps a notebook's settings.
 - An edit is refused if you changed the cell since the agent read it.
 - Code they run can read any data and secrets attached to that notebook.
 - Session addresses and Kaggle tokens are removed from output, and your API token
@@ -56,5 +64,7 @@ an edit as pending until that save is seen.
   approval windows.
 - `node scripts/live-check-official.mjs` checks the tools that work without
   Chrome on a new private notebook, and prints its name for you to delete
+- `node scripts/live-check-data.mjs` goes from a folder to a dataset to a
+  notebook, and asks you to answer five approval windows
 - [Design](docs/superpowers/specs/2026-12-23-kagglekernelhand-design.md) ·
   [Findings about Kaggle](docs/feasibility-findings.md)
