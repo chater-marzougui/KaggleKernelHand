@@ -2,16 +2,32 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>KaggleKernelHand: approval needed</title>
+    <title>An agent is asking</title>
+    <link rel="icon" href="icons/icon-32.png" />
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body>
-    <h1></h1>
-    <div id="details"></div>
-    <div class="actions">
-      <button id="decline">Decline</button>
-      <button id="approve" disabled>Approve</button>
-    </div>
+  <body class="approval">
+    <header class="band">
+      <svg class="mark" viewBox="28 24 76 80" aria-hidden="true">
+        <rect x="32" y="28" width="16" height="72" rx="8" />
+        <path d="M96 34 60 64l36 30" />
+      </svg>
+      <div>
+        <p>An agent is asking</p>
+        <h1 id="title"></h1>
+      </div>
+    </header>
+    <main>
+      <dl id="facts"></dl>
+      <p class="warning" id="warning" hidden></p>
+    </main>
+    <footer class="answer">
+      <div>
+        <button class="button" id="decline" type="button">Don't allow</button>
+        <button class="button main" id="approve" type="button" disabled>Allow</button>
+      </div>
+      <p class="quiet" id="time"></p>
+    </footer>
     <script type="module" src="approve.js"></script>
   </body>
 </html>

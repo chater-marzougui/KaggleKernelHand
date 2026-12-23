@@ -231,13 +231,16 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
         if (machine.enableGpu || machine.enableTpu || machine.machineShape !== 'None') {
           await requireApproval(link, context, {
             title: 'Run this notebook on a GPU or TPU?',
-            details: [
-              `Notebook: ${notebook}`,
-              `Accelerator: ${machine.machineShape}. This uses your weekly quota.`,
-              timeout_minutes
-                ? `Time limit: ${timeout_minutes} minutes`
-                : 'Time limit: Kaggle default',
+            action: 'Run it',
+            facts: [
+              { label: 'Notebook', value: notebook },
+              { label: 'Machine', value: machine.machineShape },
+              {
+                label: 'Time limit',
+                value: timeout_minutes ? `${timeout_minutes} minutes` : 'None set, up to 12 hours',
+              },
             ],
+            warning: 'This uses your weekly quota, and cannot be cancelled from here.',
           });
         }
 
@@ -417,7 +420,14 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
         if (!READ_ONLY.has(name)) {
           await requireApproval(link, context, {
             title: `Run the Kaggle tool "${name}"?`,
-            details: [shorten(JSON.stringify(request, null, 1), 1200, 'the middle is left out')],
+            action: 'Run it',
+            facts: [
+              {
+                label: 'Request',
+                value: shorten(JSON.stringify(request, null, 1), 1500, 'the middle is left out'),
+              },
+            ],
+            warning: 'This can change things on your Kaggle account.',
           });
         }
         const text = scrub(JSON.stringify(await official.call(name, request)));

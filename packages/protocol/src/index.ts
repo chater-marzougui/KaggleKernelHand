@@ -85,6 +85,15 @@ export type Message =
   | { t: 'ping' }
   | { t: 'pong' };
 
+/** A question for the user. The button says what it does, such as "Upload 2 files". */
+export interface Question {
+  title: string;
+  action: string;
+  facts: { label: string; value: string }[];
+  warning?: string;
+  tone?: 'normal' | 'danger';
+}
+
 export type Accelerator = 'none' | 'gpu_t4x2' | 'tpu_v5e8';
 
 export type InputsRequest =

@@ -63,6 +63,8 @@ export class BrowserLink {
       });
       wss.once('listening', () => {
         this.wss = wss;
+        // Later errors must not end the program.
+        wss.on('error', () => {});
         resolve(true);
       });
       wss.once('error', (e: NodeJS.ErrnoException) =>

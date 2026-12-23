@@ -1,55 +1,378 @@
+@font-face {
+  font-family: 'Familjen Grotesk';
+  src: url('font.woff2') format('woff2');
+  font-weight: 400 700;
+}
+
 :root {
   color-scheme: light dark;
+  --band: #1f1b4d;
+  --yellow: #ffc53d;
+  --page: light-dark(#ffffff, #19163c);
+  --raised: light-dark(#f0f0fa, #26224f);
+  --line: light-dark(#dcdcee, #38336a);
+  --text: light-dark(#1f1b4d, #f3f2ff);
+  --quiet: light-dark(#5f5c84, #b3b0d6);
+  --stop: light-dark(#b3261e, #ff9489);
+  --warn: light-dark(#fff3d1, #3d3420);
   font:
-    14px/1.45 system-ui,
+    15px/1.45 'Familjen Grotesk',
+    system-ui,
     sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
 }
 body {
   margin: 0;
-  padding: 16px;
-  min-width: 300px;
+  background: var(--page);
+  color: var(--text);
 }
-h1 {
-  font-size: 17px;
-  margin: 0 0 8px;
+h1,
+h2,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
 }
-h2 {
-  font-size: 13px;
-  margin: 16px 0 6px;
+ul,
+ol {
+  list-style: none;
 }
-p {
-  margin: 0 0 8px;
-  overflow-wrap: anywhere;
+:focus-visible {
+  outline: 3px solid light-dark(#5b52d6, var(--yellow));
+  outline-offset: 2px;
 }
-label {
-  display: block;
-  padding: 4px 0;
-  overflow-wrap: anywhere;
-}
+
+/* Buttons */
 button {
   font: inherit;
-  padding: 7px 14px;
-  border-radius: 6px;
-  border: 1px solid #8886;
+  font-weight: 600;
+  color: inherit;
   cursor: pointer;
+  border: 0;
+  background: none;
+  border-radius: 8px;
 }
 button:disabled {
-  opacity: 0.5;
   cursor: default;
 }
-input[type='password'] {
-  font: inherit;
-  padding: 6px;
-  width: 100%;
-  box-sizing: border-box;
-  margin: 6px 0;
+.button {
+  padding: 10px 16px;
+  background: var(--raised);
 }
-.actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 16px;
+.button:hover:enabled {
+  background: var(--line);
 }
-#approve {
-  background: #1a7f37;
+.button.main {
+  background: var(--yellow);
+  color: #1f1b4d;
+}
+.button.main:hover:enabled {
+  background: #ffd46b;
+}
+.button.danger {
+  background: #b3261e;
   color: #fff;
+}
+.button.danger:hover:enabled {
+  background: #c93a31;
+}
+.button:disabled {
+  opacity: 0.55;
+}
+.link {
+  padding: 2px 0;
+  color: var(--quiet);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link:hover {
+  color: var(--text);
+}
+
+/* The band at the top, which shows what is going on */
+.band {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px;
+  background: var(--band);
+  color: #fff;
+}
+.band h1 {
+  font-size: 18px;
+  line-height: 1.25;
+}
+.band p {
+  color: #c7c4ea;
+  font-size: 14px;
+}
+.mark {
+  flex: none;
+  width: 34px;
+  height: 40px;
+}
+.mark rect {
+  fill: var(--yellow);
+}
+.mark path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 16;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.stopped .mark rect {
+  fill: #7d7aa6;
+}
+.stopped .mark path {
+  stroke: #7d7aa6;
+}
+/* Moves only while an agent is working. */
+.busy .mark path {
+  animation: press 0.9s ease-in-out infinite;
+}
+@keyframes press {
+  50% {
+    transform: translateX(-9px);
+  }
+}
+
+/* Popup */
+.popup {
+  width: 372px;
+}
+.section {
+  padding: 16px 18px;
+}
+.section + .section {
+  border-top: 1px solid var(--line);
+}
+.section h2 {
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+.quiet {
+  color: var(--quiet);
+  font-size: 14px;
+}
+.notebook {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+}
+.notebook > div {
+  flex: 1;
+  min-width: 0;
+}
+.notebook .name {
+  display: block;
+  padding: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notebook .name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.problem {
+  color: var(--stop);
+}
+.switch {
+  flex: none;
+  position: relative;
+  width: 42px;
+  height: 24px;
+}
+.switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.switch span {
+  display: block;
+  height: 100%;
+  border-radius: 12px;
+  background: light-dark(#a5a3bf, #5a568a);
+  transition: background 0.15s;
+  pointer-events: none;
+}
+.switch span::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+.switch input:checked + span {
+  background: light-dark(#0f7a4d, #23935f);
+}
+.switch input:checked + span::after {
+  transform: translateX(18px);
+}
+.switch input:focus-visible + span {
+  outline: 3px solid light-dark(#5b52d6, var(--yellow));
+  outline-offset: 2px;
+}
+#activity {
+  max-height: 168px;
+  overflow-y: auto;
+}
+#activity li {
+  display: flex;
+  gap: 12px;
+  padding: 3px 0;
+  font-size: 14px;
+}
+#activity .what {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#activity time {
+  flex: none;
+  color: var(--quiet);
+}
+/* Always in view, because it holds the Stop button. */
+.foot {
+  position: sticky;
+  bottom: 0;
+  background: var(--page);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Pairing */
+.steps li {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 4px 10px;
+  margin-bottom: 16px;
+}
+.steps li > b {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--raised);
+  font-size: 13px;
+}
+.steps li > :not(b) {
+  grid-column: 2;
+}
+.command {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 8px;
+  background: var(--raised);
+}
+.command code {
+  flex: 1;
+  font:
+    13px/1.4 ui-monospace,
+    Consolas,
+    monospace;
+}
+.command .button {
+  padding: 4px 10px;
+  background: var(--page);
+  font-size: 13px;
+}
+input[type='password'] {
+  width: 100%;
+  margin: 4px 0 8px;
+  padding: 9px 12px;
+  border: 1px solid light-dark(#8c89ae, #6a65a0);
+  border-radius: 8px;
+  background: var(--page);
+  color: inherit;
+  font: inherit;
+}
+
+/* Approval window */
+.approval {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+.approval .band h1 {
+  font-size: 20px;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.approval main {
+  flex: 1;
+  padding: 18px;
+}
+.approval dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+}
+.approval dt {
+  max-width: 120px;
+  color: var(--quiet);
+}
+.approval dd {
+  max-height: 190px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.warning {
+  margin-top: 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--warn);
+}
+.answer {
+  position: sticky;
+  bottom: 0;
+  padding: 14px 18px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--page);
+}
+.answer > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.answer p {
+  margin-top: 10px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

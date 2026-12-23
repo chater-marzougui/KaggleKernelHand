@@ -18,6 +18,7 @@ function setup({ allowed = [REF], open = [REF], approve = true, shown = true } =
   const saves = { pending: 0, unknown: 0, lastSavedAt: null as number | null };
   const calls: string[] = [];
   const asked: string[] = [];
+  const shown_: any[] = [];
   const browser: Browser = {
     notebooks: async () => tabs,
     show: async (tabId) => void calls.push(`show ${tabId}`),
@@ -39,6 +40,7 @@ function setup({ allowed = [REF], open = [REF], approve = true, shown = true } =
     },
     approve: async (r) => {
       asked.push(r.title);
+      shown_.push(r);
       return approve;
     },
     allowed: async () => list,
@@ -46,6 +48,7 @@ function setup({ allowed = [REF], open = [REF], approve = true, shown = true } =
   };
   return {
     c: new Controller(browser),
+    shown: shown_,
     onPage,
     state,
     saves,
@@ -188,11 +191,74 @@ describe('approval', () => {
   });
 });
 
+describe('the record of what agents did', () => {
+  const record = (o = {}) => {
+    const s = setup(o);
+    const events: { ref: string; text: string; ok: boolean }[] = [];
+    s.c.onActivity = (e) => void events.push(e);
+    return { ...s, events };
+  };
+
+  it('names each action in plain words, and leaves out mere looking', async () => {
+    const { c, events } = record();
+    const op = { op: 'insert', after: 'end', type: 'code', source: '' };
+    await c.handle('status', {}, 's1');
+    await c.handle('output', { ref: REF, cell: 'a' }, 's1');
+    await c.handle('read', { ref: REF }, 's1');
+    await c.handle('edit', { ref: REF, ops: [op, op] }, 's1');
+    await c.handle('run', { ref: REF, cells: ['a'], waitMs: 1 }, 's1');
+    await c.handle('kernel', { ref: REF, action: 'interrupt' }, 's1');
+    expect(events.map((e) => e.text)).toEqual([
+      'Read the notebook',
+      'Made 2 changes',
+      'Ran 1 cell',
+      'Interrupted the code',
+    ]);
+    expect(events.every((e) => e.ok && e.ref === REF)).toBe(true);
+  });
+
+  it('records what failed or was declined as such', async () => {
+    const { c, events } = record({ approve: false });
+    await c.handle('kernel', { ref: REF, action: 'restart' }, 's1').catch(() => {});
+    await c.handle('approve', { title: 'Upload 2 files?', facts: [] }, 's1');
+    expect(events).toEqual([
+      { ref: REF, text: 'You declined: Restart the kernel?', ok: false },
+      { ref: '', text: 'You declined: Upload 2 files?', ok: false },
+    ]);
+  });
+
+  it('knows when an agent is at work', async () => {
+    const { c, edit } = record();
+    const seen: boolean[] = [];
+    c.onBusy = (b) => void seen.push(b);
+    edit.run = () => void seen.push(c.busy);
+    await c.handle('edit', { ref: REF, ops: deletions(1) }, 's1');
+    expect(seen).toEqual([true, true, false]);
+  });
+});
+
 describe('questions from the server', () => {
+  it('keeps a badly formed question readable and within bounds', async () => {
+    const { c, shown } = setup();
+    const facts = Array.from({ length: 50 }, () => ({
+      label: 'x'.repeat(500),
+      value: 'y'.repeat(9000),
+    }));
+    await c.handle('approve', { title: 7, action: null, facts, tone: 'odd', warning: {} }, 's1');
+    const [q] = shown;
+    expect(q!.title).toBe('7');
+    expect(q!.action).toBe('Approve');
+    expect(q!.tone).toBe('normal');
+    expect(q!.facts).toHaveLength(12);
+    expect(q!.facts[0]!.value.length).toBeLessThanOrEqual(2000);
+    expect(q!.warning).toBeUndefined();
+  });
+
   it('shows them to the user and passes on the answer', async () => {
     for (const approve of [true, false]) {
       const { c, asked } = setup({ approve });
-      const r = await c.handle('approve', { title: 'Run on a GPU?', details: ['x'] }, 's1');
+      const params = { title: 'Run on a GPU?', action: 'Run', facts: [] };
+      const r = await c.handle('approve', params, 's1');
       expect(r).toEqual({ approved: approve });
       expect(asked).toEqual(['Run on a GPU?']);
     }

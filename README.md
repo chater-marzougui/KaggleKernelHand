@@ -1,3 +1,5 @@
+<img src="docs/assets/logo.svg" alt="" width="72" />
+
 # KaggleKernelHand
 
 Lets an AI agent work on Kaggle the way you do:
@@ -16,7 +18,7 @@ development.
 
 ## Set up
 
-You need Node 22+ and Chrome 116+.
+You need Node 22+ and Chrome 123+.
 
 1. `npm install`, then `npm run build`
 2. In `chrome://extensions`, turn on Developer mode, choose **Load unpacked**
@@ -27,6 +29,9 @@ You need Node 22+ and Chrome 116+.
    `claude mcp add kagglekernelhand -- node <full path>/packages/server/dist/cli.js`
 
 The extension connects within 30 seconds of the agent starting.
+
+If something does not work, run `node packages/server/dist/cli.js doctor`. It checks
+each part of the setup and says how to fix it.
 
 Uploading datasets and submitting also need the official Kaggle CLI:
 `pip install kaggle`.

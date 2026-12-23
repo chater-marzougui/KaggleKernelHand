@@ -31,12 +31,13 @@ interface Options {
   cli?: (args: string[]) => string;
 }
 async function setup({ approve = true, official = {}, cli }: Options = {}) {
-  const asked: { title: string; details: string[] }[] = [];
+  const asked: { title: string; action: string; details: string[] }[] = [];
   const sent: Record<string, string> = {};
   const runs: string[][] = [];
   const request = vi.fn(async (method: string, params: any) => {
     if (method !== 'approve') return { did: method, params };
-    asked.push(params);
+    const details = [params.warning, ...params.facts.map((f: any) => `${f.label}: ${f.value}`)];
+    asked.push({ ...params, details });
     return { approved: approve };
   });
   const denied = () => {
@@ -130,6 +131,7 @@ describe('creating a dataset', () => {
     const r = await call('dataset_create', { folder, title: 'My data' });
     expect(JSON.parse(r.text)).toMatchObject({ dataset: 'me/my-data', private: true, files: 2 });
     expect(asked[0]!.title).toContain('Upload 2 files');
+    expect(asked[0]!.action).toBe('Upload 2 files');
     expect(asked[0]!.details.join('\n')).toContain('images/a.txt');
     expect(sent['train.csv']).toBe('a,b\n1,2\n');
     expect(sent['images/a.txt']).toBe('img');

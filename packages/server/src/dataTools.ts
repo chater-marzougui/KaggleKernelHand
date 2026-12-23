@@ -2,7 +2,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
-import { KkhError } from '@kkh/protocol';
+import { KkhError, type Question } from '@kkh/protocol';
 import { requireApproval } from './approver';
 import type { BrowserLink } from './browserLink';
 import type { RunCli } from './cliRunner';
@@ -21,19 +21,23 @@ const KINDS = {
   notebook: { path: 'code', label: 'Notebook Output', name: /^[\w-]+\/[\w-]+$/ },
 };
 
-function describeFiles({ files, leftOut }: FolderContent): string[] {
+function describeFiles({ files, leftOut }: FolderContent): Question['facts'] {
   const some = (all: string[], n: number) =>
-    all.slice(0, n).join(', ') + (all.length > n ? `, and ${all.length - n} more` : '');
+    all.slice(0, n).join('\n') + (all.length > n ? `\nand ${all.length - n} more` : '');
   return [
-    `Files: ${some(
-      files.map((f) => `${f.path} (${readableSize(f.size)})`),
-      20,
-    )}`,
-    ...(leftOut.length > 0 ? [`Left out: ${some(leftOut, 20)}`] : []),
+    {
+      label: 'Files',
+      value: some(
+        files.map((f) => `${f.path} (${readableSize(f.size)})`),
+        20,
+      ),
+    },
+    ...(leftOut.length > 0 ? [{ label: 'Left out', value: some(leftOut, 10) }] : []),
   ];
 }
+const countFiles = (c: FolderContent) => `${c.files.length} file${c.files.length === 1 ? '' : 's'}`;
 const summary = (c: FolderContent) =>
-  `${c.files.length} file${c.files.length === 1 ? '' : 's'} (${readableSize(c.files.reduce((n, f) => n + f.size, 0))})`;
+  `${countFiles(c)} (${readableSize(c.files.reduce((n, f) => n + f.size, 0))})`;
 
 export function registerDataTools(
   server: McpServer,
@@ -151,7 +155,12 @@ export function registerDataTools(
         }
         await requireApproval(link, context, {
           title: `Upload ${summary(content)} as a new private dataset?`,
-          details: [`Dataset: ${dataset}`, `Folder: ${folder}`, ...describeFiles(content)],
+          action: `Upload ${countFiles(content)}`,
+          facts: [
+            { label: 'Dataset', value: dataset },
+            { label: 'Folder', value: folder },
+            ...describeFiles(content),
+          ],
         });
         await withStaging(folder, content, async (staging) => {
           await writeFile(
@@ -197,10 +206,11 @@ export function registerDataTools(
         }
         await requireApproval(link, context, {
           title: `Upload ${summary(content)} as a new version of ${dataset}?`,
-          details: [
-            'The new version will have only these files. Older versions stay on Kaggle.',
-            `Folder: ${folder}`,
-            `Notes: ${notes}`,
+          action: `Upload ${countFiles(content)}`,
+          warning: 'The new version will have only these files. Older versions stay on Kaggle.',
+          facts: [
+            { label: 'Folder', value: folder },
+            { label: 'Notes', value: notes },
             ...describeFiles(content),
           ],
         });
@@ -255,12 +265,17 @@ export function registerDataTools(
         if (Boolean(file) === Boolean(notebook) || (notebook && !version)) {
           throw invalid('Give either a file, or a notebook with its version.');
         }
-        let what: string;
+        let what: Question['facts'][number];
         if (file) {
           const info = isAbsolute(file) ? await stat(file).catch(() => null) : null;
           if (!info?.isFile()) throw invalid(`"${file}" is not a file. Use an absolute path.`);
-          what = `File: ${basename(file)} (${readableSize(info.size)})`;
-        } else what = `Notebook: ${notebook}, version ${version}, file ${output_file}`;
+          what = { label: 'File', value: `${basename(file)} (${readableSize(info.size)})` };
+        } else {
+          what = {
+            label: 'Notebook',
+            value: `${notebook}, version ${version}, file ${output_file}`,
+          };
+        }
 
         const info = await official.call('get_competition', { competitionName: competition });
         if (info.user_has_entered === false) {
@@ -270,7 +285,7 @@ export function registerDataTools(
             `Ask the user to join it and accept its rules at https://www.kaggle.com/competitions/${competition}`,
           );
         }
-        let left = 'Submissions left today: unknown';
+        let left = 'Unknown';
         const limit = info.max_daily_submissions;
         if (limit) {
           const day = new Date().toISOString().slice(0, 10);
@@ -286,11 +301,14 @@ export function registerDataTools(
           if (used >= limit) {
             throw invalid('No submissions left today.', 'Try again after midnight UTC.');
           }
-          left = `Submissions left today, before this one: ${limit - used} of ${limit}`;
+          left = `${limit - used} of ${limit}, before this one`;
         }
         await requireApproval(link, context, {
           title: `Submit to ${info.title ?? competition}?`,
-          details: [what, `Message: ${message}`, left],
+          action: 'Submit',
+          tone: 'danger',
+          facts: [what, { label: 'Message', value: message }, { label: 'Left today', value: left }],
+          warning: 'A submission counts on your record and cannot be taken back.',
         });
         await cli(
           [

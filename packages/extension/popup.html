@@ -3,23 +3,64 @@
   <head>
     <meta charset="utf-8" />
     <title>KaggleKernelHand</title>
+    <link rel="icon" href="icons/icon-32.png" />
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body>
-    <h1>KaggleKernelHand</h1>
-    <p id="status" role="status"></p>
-    <button id="stop" hidden></button>
-    <h2>Open notebooks agents may use</h2>
-    <div id="notebooks"></div>
-    <p id="none">No Kaggle notebook editor is open.</p>
-    <details id="pairing">
-      <summary>Pair with your agent</summary>
-      <form id="pair">
-        <label for="key">Key printed by <code>kagglekernelhand pair</code></label>
-        <input id="key" type="password" autocomplete="off" />
-        <button>Pair</button>
-      </form>
-    </details>
+  <body class="popup">
+    <header class="band">
+      <svg class="mark" viewBox="28 24 76 80" aria-hidden="true">
+        <rect x="32" y="28" width="16" height="72" rx="8" />
+        <path d="M96 34 60 64l36 30" />
+      </svg>
+      <div role="status">
+        <h1 id="state">KaggleKernelHand</h1>
+        <p id="hint"></p>
+      </div>
+    </header>
+
+    <section class="section" id="pairing" hidden>
+      <ol class="steps">
+        <li>
+          <b>1</b>
+          <p>In a terminal, run this to get your key:</p>
+          <div class="command">
+            <code id="command">npx kagglekernelhand pair</code>
+            <button class="button" id="copy" type="button">Copy</button>
+          </div>
+        </li>
+        <li>
+          <b>2</b>
+          <form id="pair">
+            <label for="key">Paste the key here:</label>
+            <input id="key" type="password" autocomplete="off" spellcheck="false" />
+            <p class="problem" id="key-problem" role="alert"></p>
+            <button class="button main">Pair</button>
+            <button class="button" id="cancel" type="button" hidden>Keep the current key</button>
+          </form>
+        </li>
+      </ol>
+      <p class="quiet">
+        The key lets only your agent's server reach this extension. It stays on this computer.
+      </p>
+    </section>
+
+    <div id="main" hidden>
+      <section class="section">
+        <h2>Notebooks agents may use</h2>
+        <ul id="notebooks"></ul>
+        <p class="quiet" id="none" hidden>
+          Open a Kaggle notebook in edit mode and it appears here. Agents can also ask to open one.
+        </p>
+      </section>
+      <section class="section" id="recent" hidden>
+        <h2>What agents did</h2>
+        <ul id="activity"></ul>
+      </section>
+      <footer class="section foot">
+        <button class="button" id="stop" type="button"></button>
+        <button class="link" id="change" type="button">Change key</button>
+      </footer>
+    </div>
     <script type="module" src="popup.js"></script>
   </body>
 </html>

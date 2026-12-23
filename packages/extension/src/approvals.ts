@@ -1,25 +1,28 @@
 import { APPROVAL_MS } from '@kkh/protocol';
-import type { ApprovalRequest } from './policy';
+import type { Question } from '@kkh/protocol';
 
 interface Waiting {
-  request: ApprovalRequest;
+  until: number;
+  request: Question;
   answer(approved: boolean): void;
 }
 const waiting = new Map<string, Waiting>();
 const byWindow = new Map<number, string>();
 
 /** Opens a small window with the question. Closing it, or 2 minutes, means no. */
-export async function askUser(request: ApprovalRequest): Promise<boolean> {
+export async function askUser(request: Question): Promise<boolean> {
   const id = crypto.randomUUID();
   let windowId: number | undefined;
-  const answered = new Promise<boolean>((resolve) => waiting.set(id, { request, answer: resolve }));
+  const answered = new Promise<boolean>((resolve) =>
+    waiting.set(id, { request, until: Date.now() + APPROVAL_MS, answer: resolve }),
+  );
   const timer = setTimeout(() => answerApproval(id, false), APPROVAL_MS);
   try {
     const popup = await chrome.windows.create({
       url: `approve.html#${id}`,
       type: 'popup',
-      width: 440,
-      height: 380,
+      width: 460,
+      height: 460,
       focused: true,
     });
     windowId = popup?.id;
@@ -35,7 +38,12 @@ export async function askUser(request: ApprovalRequest): Promise<boolean> {
   }
 }
 
-export const getApproval = (id: string) => waiting.get(id)?.request ?? null;
+export const getApproval = (id: string) => {
+  const w = waiting.get(id);
+  return w ? { question: w.request, until: w.until } : null;
+};
+/** Answers every open question with no, for when the user stops all agents. */
+export const declineAll = () => waiting.forEach((w) => w.answer(false));
 export const answerApproval = (id: string, approved: boolean) => waiting.get(id)?.answer(approved);
 
 export function listenForClosedWindows(): void {

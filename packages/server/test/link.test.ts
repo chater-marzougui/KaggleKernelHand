@@ -49,8 +49,10 @@ describe('server and extension link', () => {
     });
   });
 
-  it('refuses a wrong key', async () => {
-    expect(await extension(async () => 1, 'wrong-key').connect()).toBe(false);
+  it('refuses a wrong key, and says that is the reason', async () => {
+    const link = extension(async () => 1, 'wrong-key');
+    expect(await link.connect()).toBe(false);
+    expect(link.wrongKey).toBe(true);
     expect(server.connected).toBe(false);
   });
 

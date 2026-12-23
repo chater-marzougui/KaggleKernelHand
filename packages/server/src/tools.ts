@@ -9,6 +9,8 @@ import { Official } from './official';
 import { notebookName as notebook, readDraft, registerOfficialTools } from './officialTools';
 import { UNTRUSTED, reply } from './results';
 
+export const VERSION = '0.1.0';
+
 const cell = z.string().describe('Cell handle from notebook_read, such as "kqz.3"');
 const hash = z.string().describe('Hash of the cell from when you last read it');
 const after = z.string().describe('Cell handle to place it after, or "start" or "end"');
@@ -46,7 +48,7 @@ export function createServer(
   runCli: RunCli = runKaggleCli,
 ): McpServer {
   const server = new McpServer(
-    { name: 'kagglekernelhand', version: '0.1.0' },
+    { name: 'kagglekernelhand', version: VERSION },
     {
       instructions:
         "Works with the user's Kaggle notebooks. Start with kkh_status. For live, cell-by-cell work use notebook_open, then notebook_read, notebook_edit and cell_run. " +

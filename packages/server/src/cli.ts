@@ -1,7 +1,49 @@
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { BrowserLink } from './browserLink';
+import { runKaggleCli } from './cliRunner';
 import { createSecret, loadSecret } from './config';
-import { createServer } from './tools';
+import { diagnose } from './doctor';
+import { Official } from './official';
+import { VERSION, createServer } from './tools';
+
+const HELP = `KaggleKernelHand ${VERSION}
+Lets an AI agent work in your Kaggle notebooks. Unofficial.
+
+  kagglekernelhand              Start the MCP server. Your agent runs this.
+  kagglekernelhand pair         Show the key that pairs the Chrome extension.
+  kagglekernelhand pair --new   Replace the key.
+  kagglekernelhand doctor       Check the setup and say what to fix.`;
+
+async function doctor(): Promise<void> {
+  const secret = loadSecret();
+  console.log('Checking the setup. This takes up to 35 seconds.\n');
+  const findings = await diagnose({
+    nodeVersion: process.versions.node,
+    paired: secret !== null,
+    quota: () => new Official().call('get_accelerator_quota'),
+    cliVersion: () =>
+      runKaggleCli(['--version']).then(
+        (v) => v.split('\n').at(-1)!.trim(),
+        () => null,
+      ),
+    chrome: async () => {
+      const link = new BrowserLink(secret!);
+      try {
+        await link.start();
+        return await link.waitForExtension(33_000);
+      } finally {
+        await link.close();
+      }
+    },
+  });
+  for (const f of findings) {
+    console.log(`${f.ok ? 'ok     ' : 'PROBLEM'}  ${f.name}: ${f.detail}`);
+    if (f.fix) console.log(`         ${f.fix}`);
+  }
+  const problems = findings.filter((f) => !f.ok).length;
+  console.log(problems ? `\n${problems} to fix.` : '\nEverything is ready.');
+  process.exitCode = problems ? 1 : 0;
+}
 
 async function main(): Promise<void> {
   const [command, option] = process.argv.slice(2);
@@ -14,8 +56,11 @@ async function main(): Promise<void> {
     );
     return;
   }
+  if (command === 'doctor') return doctor();
+  if (command === '--version' || command === '-v') return console.log(VERSION);
+  if (command === '--help' || command === '-h' || command === 'help') return console.log(HELP);
   if (command) {
-    console.error('Usage: kagglekernelhand [pair [--new]]');
+    console.error(`Unknown command "${command}".\n\n${HELP}`);
     process.exitCode = 1;
     return;
   }

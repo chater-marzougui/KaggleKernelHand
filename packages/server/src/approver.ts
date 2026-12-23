@@ -1,10 +1,5 @@
-import { APPROVAL_MS, KkhError } from '@kkh/protocol';
+import { APPROVAL_MS, KkhError, type Question } from '@kkh/protocol';
 import type { BrowserLink } from './browserLink';
-
-export interface Question {
-  title: string;
-  details: string[];
-}
 
 /** Asks the user: in Chrome if it is connected, else through the agent's own prompt. */
 export async function requireApproval(
@@ -35,10 +30,16 @@ async function ask(
     answer = await context.mcpReq.elicitInput(
       {
         mode: 'form',
-        message: [question.title, ...question.details].join('\n'),
+        message: [
+          question.title,
+          ...question.facts.map((f) => `${f.label}: ${f.value}`),
+          question.warning ?? '',
+        ]
+          .join('\n')
+          .trim(),
         requestedSchema: {
           type: 'object',
-          properties: { approve: { type: 'boolean', title: 'Yes, go ahead' } },
+          properties: { approve: { type: 'boolean', title: question.action } },
           required: ['approve'],
         },
       },

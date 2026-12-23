@@ -105,6 +105,21 @@ export const chromeBrowser: Browser = {
         timeoutMs,
       );
       invoke(tabId, target, method, param)
+        .catch((e) => {
+          // Chrome's own words for a tab or frame that went away mid-request.
+          if (
+            /no tab with id|frame with id|frame was removed|no frame|cannot access/i.test(
+              e?.message,
+            )
+          ) {
+            throw new KkhError(
+              'NOTEBOOK_NOT_OPEN',
+              'The notebook tab was closed, reloaded or left, so the result is unknown.',
+              'Call notebook_open, then notebook_read to see the current state.',
+            );
+          }
+          throw e;
+        })
         .then(resolve, reject)
         .finally(() => clearTimeout(timer));
     });

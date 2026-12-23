@@ -39,6 +39,8 @@ export async function isListening(port: number): Promise<boolean> {
 /** The extension's end of the link to one MCP server. */
 export class ServerLink {
   connected = false;
+  /** The server is there, but was paired with a different key. */
+  wrongKey = false;
   private socket?: WebSocket;
 
   constructor(private readonly o: Options) {}
@@ -61,7 +63,10 @@ export class ServerLink {
       const onMessage = async (m: Message) => {
         if (m.t === 'challenge' && !trusted) {
           const expected = await proof(this.o.secret, 'server', nonce, m.nonce);
-          if (!sameProof(m.proof, expected)) return socket.close();
+          if (!sameProof(m.proof, expected)) {
+            this.wrongKey = true;
+            return socket.close();
+          }
           trusted = true;
           send({ t: 'auth', proof: await proof(this.o.secret, 'extension', nonce, m.nonce) });
         } else if (m.t === 'ready' && trusted && !this.connected) {

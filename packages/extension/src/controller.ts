@@ -1,5 +1,5 @@
-import { KkhError, type Method, type SaveState } from '@kkh/protocol';
-import { approvalFor, type ApprovalRequest } from './policy';
+import { KkhError, type Method, type Question, type SaveState } from '@kkh/protocol';
+import { approvalFor } from './policy';
 
 export interface OpenNotebook {
   tabId: number;
@@ -19,7 +19,7 @@ export interface Browser {
     param?: unknown,
     timeoutMs?: number,
   ): Promise<any>;
-  approve(request: ApprovalRequest): Promise<boolean>;
+  approve(request: Question): Promise<boolean>;
   allowed(): Promise<string[]>;
   allow(ref: string): Promise<void>;
 }
@@ -34,6 +34,54 @@ interface NotebookState {
 const LOCK_MS = 120_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+export interface Activity {
+  /** Empty when it is not about one open notebook. */
+  ref: string;
+  text: string;
+  ok: boolean;
+}
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** What to record about a request, in the user's words. Null for mere looking. */
+function nameOf(method: Method, p: Record<string, any>): string | null {
+  switch (method) {
+    case 'open':
+      return 'Opened the notebook';
+    case 'read':
+      return 'Read the notebook';
+    case 'edit':
+      return `Made ${count(p.ops?.length ?? 0, 'change')}`;
+    case 'run':
+      return `Ran ${count(p.cells?.length ?? 0, 'cell')}`;
+    case 'exec':
+      return 'Ran code outside the cells';
+    case 'kernel':
+      return p.action === 'restart' ? 'Restarted the kernel' : 'Interrupted the code';
+    case 'session':
+      return p.action === 'start' ? 'Started a session' : 'Stopped the session';
+    case 'environment':
+      return 'Changed the machine settings';
+    case 'inputs':
+      return p.action === 'list' ? null : `${p.action === 'attach' ? 'Attached' : 'Detached'} data`;
+    default:
+      return null;
+  }
+}
+
+/** The server words its own questions, so check the shape before showing one. */
+function tidy(p: Record<string, any>): Question {
+  const text = (v: unknown, max: number) => String(v).slice(0, max);
+  const facts = Array.isArray(p.facts) ? p.facts.slice(0, 12) : [];
+  return {
+    title: text(p.title, 200),
+    action: typeof p.action === 'string' && p.action ? text(p.action, 40) : 'Approve',
+    facts: facts.map((f: any) => ({ label: text(f?.label, 40), value: text(f?.value, 2000) })),
+    ...(typeof p.warning === 'string' && { warning: text(p.warning, 600) }),
+    tone: p.tone === 'danger' ? 'danger' : 'normal',
+  };
+}
+
 /** What agents are told about a notebook. */
 const describe = (s: NotebookState, shown: string | null) => ({
   session: s.kernel ?? 'off',
@@ -43,6 +91,10 @@ const describe = (s: NotebookState, shown: string | null) => ({
 /** Decides whether a request may run, then carries it out. */
 export class Controller {
   stopped = false;
+  /** Told about each thing an agent does. */
+  onActivity: (a: Activity) => void = () => {};
+  onBusy: (busy: boolean) => void = () => {};
+  private working = 0;
   private locks = new Map<string, { owner: string; active: number; last: number }>();
 
   constructor(private readonly browser: Browser) {}
@@ -57,8 +109,14 @@ export class Controller {
     }
     if (method === 'status') return this.status(params);
     if (method === 'approve') {
-      const details = Array.isArray(params.details) ? params.details.map(String) : [];
-      return { approved: await this.browser.approve({ title: String(params.title), details }) };
+      const question = tidy(params);
+      const approved = await this.browser.approve(question);
+      this.onActivity({
+        ref: '',
+        text: `You ${approved ? 'approved' : 'declined'}: ${question.title}`,
+        ok: approved,
+      });
+      return { approved };
     }
 
     const ref = params.ref;
@@ -70,13 +128,42 @@ export class Controller {
       );
     }
     const release = this.lock(ref, serverId);
+    if (this.working++ === 0) this.onBusy(true);
+    const name = nameOf(method, params);
     try {
-      if (method === 'open') return await this.open(ref, params);
-      const tabId = await this.allowedTab(ref);
-      return await this.act(method, params, tabId);
+      const result =
+        method === 'open'
+          ? await this.open(ref, params)
+          : await this.act(method, params, await this.allowedTab(ref));
+      if (name) this.onActivity({ ref, text: name, ok: true });
+      return result;
+    } catch (e) {
+      const error = KkhError.from(e);
+      if (error.code === 'APPROVAL_DENIED') {
+        const title = error.message.replace(/^The user did not approve: /, '');
+        this.onActivity({ ref, text: `You declined: ${title}`, ok: false });
+      } else if (name) this.onActivity({ ref, text: `${name}, but it failed`, ok: false });
+      throw e;
     } finally {
       release();
+      if (--this.working === 0) this.onBusy(false);
     }
+  }
+
+  get busy(): boolean {
+    return this.working > 0;
+  }
+
+  /** For the popup, which only looks. */
+  async overview(
+    tabId: number,
+  ): Promise<{ session: string; accelerator: string; saves: SaveState }> {
+    const [state, shown, saves] = await Promise.all([
+      this.state(tabId),
+      this.browser.call(tabId, 'page', 'shownAccelerator'),
+      this.browser.call(tabId, 'page', 'saveState'),
+    ]);
+    return { ...describe(state, shown), saves };
   }
 
   /** Frees the notebooks of an agent that has disconnected. */
