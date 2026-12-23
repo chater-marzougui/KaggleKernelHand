@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "KaggleKernelHand",
+  "description": "Lets your AI agent work in the Kaggle notebooks you choose. Unofficial, not affiliated with Kaggle.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "tabs", "scripting", "alarms"],
+  "host_permissions": [
+    "https://www.kaggle.com/*",
+    "https://kkb-production.jupyter-proxy.kaggle.net/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "KaggleKernelHand", "default_popup": "popup.html" }
+}

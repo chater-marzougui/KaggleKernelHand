@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Controller, type Browser } from '../src/controller';
+
+const REF = 'me/my-notebook';
+
+function setup({ allowed = [REF], open = [REF], approve = true } = {}) {
+  let list = [...allowed];
+  let tabs = open.map((ref, i) => ({ tabId: i + 1, ref, title: ref }));
+  const state = {
+    ready: true,
+    kernel: 'idle' as string | null,
+    accelerator: 'none' as string | null,
+    revision: 0,
+  };
+  const edit = { run: () => void state.revision++ };
+  const saves = { pending: 0, unknown: 0, lastSavedAt: null as number | null };
+  const calls: string[] = [];
+  const asked: string[] = [];
+  const browser: Browser = {
+    notebooks: async () => tabs,
+    openTab: async (ref) => {
+      tabs = [...tabs, { tabId: 99, ref, title: ref }];
+      return 99;
+    },
+    call: async (_tab, target, method) => {
+      calls.push(`${target}.${method}`);
+      if (method === 'state') return { ...state };
+      if (method === 'saveState') return { ...saves };
+      if (method === 'sessionRunning') return state.kernel !== null;
+      if (method === 'session') state.kernel = 'idle';
+      if (method === 'edit') edit.run();
+      return { did: method };
+    },
+    approve: async (r) => {
+      asked.push(r.title);
+      return approve;
+    },
+    allowed: async () => list,
+    allow: async (ref) => void (list = [...list, ref]),
+  };
+  return { c: new Controller(browser), state, saves, calls, asked, edit, allowed: () => list };
+}
+
+const code = (c: string) => expect.objectContaining({ code: c });
+const deletions = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ op: 'delete', cell: `abc.${i}`, hash: 'h' }));
+
+describe('which notebooks', () => {
+  it('refuses a notebook the user has not allowed, without touching it', async () => {
+    const { c, calls } = setup({ allowed: [] });
+    for (const m of ['read', 'edit', 'run', 'output', 'exec', 'kernel', 'session'] as const) {
+      await expect(c.handle(m, { ref: REF, ops: [] }, 's1')).rejects.toEqual(
+        code('NOTEBOOK_NOT_OPEN'),
+      );
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('asks once to open a notebook, then remembers', async () => {
+    const { c, asked, allowed } = setup({ allowed: [], open: [] });
+    await c.handle('open', { ref: REF }, 's1');
+    await c.handle('open', { ref: REF }, 's1');
+    expect(asked).toHaveLength(1);
+    expect(allowed()).toEqual([REF]);
+  });
+
+  it('does nothing when the user declines', async () => {
+    const { c, calls, allowed } = setup({ allowed: [], open: [], approve: false });
+    await expect(c.handle('open', { ref: REF }, 's1')).rejects.toEqual(code('APPROVAL_DENIED'));
+    expect(allowed()).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it.each(['', 'nb', 'a/b/c', '../settings/x', 'a/b?x=1', 'a/b#c', 'javascript:alert(1)/x'])(
+    'refuses the name %j',
+    async (ref) => {
+      await expect(setup().c.handle('open', { ref }, 's1')).rejects.toEqual(
+        code('INVALID_REQUEST'),
+      );
+    },
+  );
+
+  it('tells an allowed notebook that is closed apart, and lists only what is open', async () => {
+    const { c } = setup({ open: [] });
+    await expect(c.handle('read', { ref: REF }, 's1')).rejects.toEqual(code('NOTEBOOK_NOT_OPEN'));
+    expect(await c.handle('status', {}, 's1')).toEqual({ notebooks: [] });
+  });
+
+  it('does not reveal the state of a notebook that is open but not allowed', async () => {
+    const { c, calls } = setup({ allowed: [] });
+    expect(await c.handle('status', {}, 's1')).toEqual({
+      notebooks: [{ ref: REF, title: REF, allowed: false }],
+    });
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('approval', () => {
+  it.each([
+    [5, 0],
+    [6, 1],
+  ])('deleting %i cells asks %i times', async (n, times) => {
+    const { c, asked, calls } = setup();
+    await c.handle('edit', { ref: REF, ops: deletions(n) }, 's1');
+    expect(asked).toHaveLength(times);
+    expect(calls).toContain('notebook.edit');
+  });
+
+  it('asks before a restart but not an interrupt', async () => {
+    const { c, asked } = setup();
+    await c.handle('kernel', { ref: REF, action: 'interrupt' }, 's1');
+    expect(asked).toHaveLength(0);
+    await c.handle('kernel', { ref: REF, action: 'restart' }, 's1');
+    expect(asked).toHaveLength(1);
+  });
+
+  it.each([
+    ['none', 0],
+    ['nvidiaTeslaT4', 1],
+    [null, 1],
+  ])('starting with accelerator %s asks %i times', async (accelerator, times) => {
+    const { c, asked, state } = setup();
+    Object.assign(state, { kernel: null, accelerator });
+    await c.handle('session', { ref: REF, action: 'start' }, 's1');
+    expect(asked).toHaveLength(times);
+  });
+
+  it('presses nothing when a GPU is declined', async () => {
+    const { c, calls, state } = setup({ approve: false });
+    Object.assign(state, { kernel: null, accelerator: 'nvidiaTeslaT4' });
+    await expect(c.handle('session', { ref: REF, action: 'start' }, 's1')).rejects.toEqual(
+      code('APPROVAL_DENIED'),
+    );
+    expect(calls).not.toContain('page.session');
+  });
+});
+
+describe('edits', () => {
+  const run = async (change: boolean, fail: boolean) => {
+    const { c, calls, edit, state } = setup();
+    edit.run = () => {
+      if (change) state.revision++;
+      if (fail) throw new Error('boom');
+    };
+    await c.handle('edit', { ref: REF, ops: deletions(1) }, 's1').catch(() => {});
+    return calls.includes('page.markEdit');
+  };
+
+  it('tracks the save of an edit, even one that failed part-way', async () => {
+    expect(await run(true, false)).toBe(true);
+    expect(await run(true, true)).toBe(true);
+  });
+
+  it('does not wait for a save when nothing changed', async () => {
+    expect(await run(false, true)).toBe(false);
+    expect(await run(false, false)).toBe(false);
+  });
+});
+
+describe('sharing', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('gives a notebook to one agent until 2 minutes after its last request', async () => {
+    const { c } = setup();
+    await c.handle('read', { ref: REF }, 's1');
+    await expect(c.handle('read', { ref: REF }, 's2')).rejects.toEqual(code('NOTEBOOK_BUSY'));
+    vi.advanceTimersByTime(119_000);
+    await c.handle('read', { ref: REF }, 's1');
+    vi.advanceTimersByTime(119_000);
+    await expect(c.handle('read', { ref: REF }, 's2')).rejects.toEqual(code('NOTEBOOK_BUSY'));
+    vi.advanceTimersByTime(2_000);
+    await c.handle('read', { ref: REF }, 's2');
+  });
+
+  it('refuses everything once stopped', async () => {
+    const { c, calls } = setup();
+    c.stopped = true;
+    await expect(c.handle('read', { ref: REF }, 's1')).rejects.toEqual(code('STOPPED'));
+    await expect(c.handle('status', {}, 's1')).rejects.toEqual(code('STOPPED'));
+    expect(calls).toEqual([]);
+  });
+
+  it('waits for a save when asked', async () => {
+    const { c, saves } = setup();
+    saves.pending = 1;
+    const status = c.handle('status', { waitForSave: true }, 's1');
+    await vi.advanceTimersByTimeAsync(3000);
+    saves.pending = 0;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await status).toMatchObject({ notebooks: [{ saves: { pending: 0 } }] });
+  });
+});

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>KaggleKernelHand</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <h1>KaggleKernelHand</h1>
+    <p id="status" role="status"></p>
+    <button id="stop" hidden></button>
+    <h2>Open notebooks agents may use</h2>
+    <div id="notebooks"></div>
+    <p id="none">No Kaggle notebook editor is open.</p>
+    <details id="pairing">
+      <summary>Pair with your agent</summary>
+      <form id="pair">
+        <label for="key">Key printed by <code>kagglekernelhand pair</code></label>
+        <input id="key" type="password" autocomplete="off" />
+        <button>Pair</button>
+      </form>
+    </details>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

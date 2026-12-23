@@ -1,0 +1,245 @@
+import { KkhError, type Method, type SaveState } from '@kkh/protocol';
+import { approvalFor, type ApprovalRequest } from './policy';
+
+export interface OpenNotebook {
+  tabId: number;
+  ref: string;
+  title: string;
+}
+
+/** Everything the controller needs from Chrome, so it can be tested without it. */
+export interface Browser {
+  notebooks(): Promise<OpenNotebook[]>;
+  openTab(ref: string): Promise<number>;
+  call(
+    tabId: number,
+    target: 'page' | 'notebook',
+    method: string,
+    param?: unknown,
+    timeoutMs?: number,
+  ): Promise<any>;
+  approve(request: ApprovalRequest): Promise<boolean>;
+  allowed(): Promise<string[]>;
+  allow(ref: string): Promise<void>;
+}
+
+interface NotebookState {
+  ready: boolean;
+  kernel: string | null;
+  accelerator: string | null;
+  revision: number;
+}
+
+const LOCK_MS = 120_000;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Decides whether a request may run, then carries it out. */
+export class Controller {
+  stopped = false;
+  private locks = new Map<string, { owner: string; active: number; last: number }>();
+
+  constructor(private readonly browser: Browser) {}
+
+  async handle(method: Method, params: Record<string, any>, serverId: string): Promise<unknown> {
+    if (this.stopped) {
+      throw new KkhError(
+        'STOPPED',
+        'The user has stopped agent access in the extension.',
+        'Tell the user. Only they can resume it, from the extension button.',
+      );
+    }
+    if (method === 'status') return this.status(params);
+
+    const ref = params.ref;
+    if (typeof ref !== 'string' || !/^[\w-]+\/[\w-]+$/.test(ref)) {
+      throw new KkhError(
+        'INVALID_REQUEST',
+        `"${ref}" is not a notebook name.`,
+        'Use the form owner/notebook-name, as in the notebook address after /code/.',
+      );
+    }
+    const release = this.lock(ref, serverId);
+    try {
+      if (method === 'open') return await this.open(ref, params);
+      const tabId = await this.allowedTab(ref);
+      return await this.act(method, params, tabId);
+    } finally {
+      release();
+    }
+  }
+
+  private lock(ref: string, owner: string): () => void {
+    const held = this.locks.get(ref);
+    const busy = held && (held.active > 0 || Date.now() - held.last < LOCK_MS);
+    if (busy && held.owner !== owner) {
+      throw new KkhError(
+        'NOTEBOOK_BUSY',
+        'Another agent is using this notebook.',
+        'Wait until it has been idle for 2 minutes, or work on a different notebook.',
+      );
+    }
+    const lock = busy ? held : { owner, active: 0, last: 0 };
+    lock.active++;
+    this.locks.set(ref, lock);
+    return () => {
+      lock.active--;
+      lock.last = Date.now();
+    };
+  }
+
+  private async ask(method: Method, params: Record<string, any>, context = {}): Promise<void> {
+    const request = approvalFor(method, params, context);
+    if (request && !(await this.browser.approve(request))) {
+      throw new KkhError(
+        'APPROVAL_DENIED',
+        `The user did not approve: ${request.title}`,
+        'Do not ask again unless the user tells you to. Suggest another way forward.',
+      );
+    }
+  }
+
+  private async allowedTab(ref: string): Promise<number> {
+    const allowed = (await this.browser.allowed()).includes(ref);
+    const tab = allowed && (await this.browser.notebooks()).find((n) => n.ref === ref);
+    if (!tab) {
+      throw new KkhError(
+        'NOTEBOOK_NOT_OPEN',
+        `"${ref}" is not open in Chrome, or the user has not allowed agents to use it.`,
+        'Call notebook_open first.',
+      );
+    }
+    return tab.tabId;
+  }
+
+  private state = (tabId: number): Promise<NotebookState> =>
+    this.browser.call(tabId, 'notebook', 'state');
+
+  private async status(params: Record<string, any>) {
+    const allowed = await this.browser.allowed();
+    const report = async (n: OpenNotebook) => {
+      const base = { ref: n.ref, title: n.title, allowed: allowed.includes(n.ref) };
+      if (!base.allowed) return base;
+      try {
+        const saves = params.waitForSave
+          ? await this.waitForSave(n.tabId)
+          : await this.browser.call(n.tabId, 'page', 'saveState');
+        return { ...base, ...(await this.state(n.tabId)), saves };
+      } catch (e) {
+        return { ...base, problem: KkhError.from(e).message };
+      }
+    };
+    return { notebooks: await Promise.all((await this.browser.notebooks()).map(report)) };
+  }
+
+  private async waitForSave(tabId: number): Promise<SaveState> {
+    const end = Date.now() + 42_000;
+    for (;;) {
+      const saves: SaveState = await this.browser.call(tabId, 'page', 'saveState');
+      if (saves.pending === 0 || Date.now() > end) return saves;
+      await sleep(1000);
+    }
+  }
+
+  private async open(ref: string, params: Record<string, any>) {
+    if (!(await this.browser.allowed()).includes(ref)) {
+      await this.ask('open', params);
+      await this.browser.allow(ref);
+    }
+    const tab = (await this.browser.notebooks()).find((n) => n.ref === ref);
+    const tabId = tab?.tabId ?? (await this.browser.openTab(ref));
+    const end = Date.now() + 60_000;
+    for (;;) {
+      const state = await this.state(tabId).catch(() => null);
+      if (state?.ready) {
+        await this.browser.call(tabId, 'page', 'probe'); // starts save tracking
+        return { ref, ...state };
+      }
+      if (Date.now() > end) {
+        throw new KkhError(
+          'USER_ACTION_NEEDED',
+          'The notebook did not finish loading within a minute.',
+          'Ask the user to look at the tab: they may need to sign in to Kaggle, or the notebook may not exist.',
+        );
+      }
+      await sleep(1000);
+    }
+  }
+
+  private async act(method: Method, params: Record<string, any>, tabId: number) {
+    const { ref: _, ...rest } = params;
+    switch (method) {
+      case 'read':
+        return this.browser.call(tabId, 'notebook', 'read');
+      case 'edit': {
+        await this.ask(method, params);
+        const deletions = params.ops.filter((o: { op: string }) => o.op === 'delete').length;
+        const before = (await this.state(tabId)).revision;
+        try {
+          return await this.browser.call(
+            tabId,
+            'notebook',
+            'edit',
+            params.ops,
+            15_000 + deletions * 1200,
+          );
+        } finally {
+          // Also after a failure: part of the batch may have been applied.
+          const after = await this.state(tabId).catch(() => null);
+          if (after?.revision !== before) {
+            await this.browser.call(tabId, 'page', 'markEdit').catch(() => {});
+          }
+        }
+      }
+      case 'run':
+      case 'exec':
+        return this.browser.call(tabId, 'notebook', method, rest, params.waitMs + 10_000);
+      case 'output':
+        return this.browser.call(tabId, 'notebook', 'output', rest);
+      case 'kernel':
+        await this.ask(method, params);
+        return this.browser.call(tabId, 'notebook', 'kernel', rest, 45_000);
+      case 'session':
+        return params.action === 'start' ? this.start(params, tabId) : this.stop(tabId);
+      default:
+        throw new KkhError(
+          'INVALID_REQUEST',
+          `Unknown request "${method}".`,
+          'Update the extension.',
+        );
+    }
+  }
+
+  private async start(params: Record<string, any>, tabId: number) {
+    let state = await this.state(tabId);
+    if (!(await this.browser.call(tabId, 'page', 'sessionRunning'))) {
+      await this.ask('session', params, state);
+      await this.browser.call(tabId, 'page', 'session', { action: 'start' });
+    }
+    const end = Date.now() + 150_000;
+    for (;;) {
+      state = await this.state(tabId).catch(() => state);
+      if (state.kernel && state.kernel !== 'unknown' && state.kernel !== 'starting') return state;
+      if (Date.now() > end) {
+        throw new KkhError(
+          'TIMEOUT',
+          'The session is still starting after two and a half minutes.',
+          'Check kkh_status in a minute, or ask the user to look at the Kaggle page.',
+        );
+      }
+      await sleep(1000);
+    }
+  }
+
+  private async stop(tabId: number) {
+    await this.browser.call(tabId, 'page', 'session', { action: 'stop' });
+    for (let i = 0; i < 20; i++) {
+      if (!(await this.browser.call(tabId, 'page', 'sessionRunning'))) return { stopped: true };
+      await sleep(500);
+    }
+    throw new KkhError(
+      'USER_ACTION_NEEDED',
+      'The session did not stop within 10 seconds.',
+      'Ask the user to look at the Kaggle page.',
+    );
+  }
+}
