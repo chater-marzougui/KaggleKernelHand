@@ -28,6 +28,7 @@ async function connect(): Promise<void> {
           port,
           secret,
           handle: (method, params, serverId) => controller.handle(method, params, serverId),
+          onLost: (serverId) => controller.release(serverId),
           onChange: () => {
             if (!link.connected) forget();
             void showBadge();

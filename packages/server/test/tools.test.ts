@@ -78,6 +78,15 @@ it('returns an edit as not yet saved', async () => {
   expect(r.saved).toBe('pending');
 });
 
+it('explains what to do about edits that were not saved', async () => {
+  const notebooks = (unknown: number) => () => ({ notebooks: [{ ref: REF, saves: { unknown } }] });
+  const bad = await setup(notebooks(1));
+  expect((await bad.call('kkh_status')).json().advice).toContain('not been saved');
+  await client.close();
+  const good = await setup(notebooks(0));
+  expect((await good.call('kkh_status')).json().advice).toBeUndefined();
+});
+
 it('returns an image as an image', async () => {
   const { call } = await setup(() => ({
     cell: 'abc.1',

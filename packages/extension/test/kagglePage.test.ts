@@ -79,6 +79,17 @@ describe('knowing when an edit is saved', () => {
   });
 });
 
+it('knows whether the tab was ever shown', () => {
+  const { win, page } = setup();
+  let entries: { name: string }[] = [];
+  Object.defineProperty(win.document, 'visibilityState', { value: 'hidden', configurable: true });
+  win.performance.getEntriesByType = (type: string) => (type === 'visibility-state' ? entries : []);
+  entries = [{ name: 'hidden' }];
+  expect(page.everShown()).toBe(false);
+  entries = [{ name: 'hidden' }, { name: 'visible' }, { name: 'hidden' }];
+  expect(page.everShown()).toBe(true);
+});
+
 describe('the session', () => {
   it('starts and stops with the page buttons', () => {
     const { win, page } = setup('<button aria-label="Start session"></button>');

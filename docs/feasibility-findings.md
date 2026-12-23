@@ -58,3 +58,21 @@ Chrome extension for the live editor) is feasible.
 | Do signed-in official MCP calls work with the CLI's token? | Yes, with `~/.kaggle/access_token` as a bearer token (quota and notebook info).                                                                                                                                                                                                                                                                                              |
 | Does closing the tab end the session?                      | No. After closing and reopening the notebook, the session was still running and usable.                                                                                                                                                                                                                                                                                      |
 | Does it work while the tab is hidden?                      | **Yes, up to about 3 minutes in a row.** The user browsed in another tab during a 7-minute test. 5 of 8 cell runs happened with the page truly hidden (no frames drawn); all returned complete output in 3.3-4.5 s, and autosave kept running. Page timers slowed to about 1 s, so tools should rely on messages and keep their timers in the extension's background worker. |
+
+## Phase 1 live results
+
+`scripts/live-check.mjs` passed all 17 checks on a real notebook (CPU session):
+open, run, fix a broken cell, fetch a plot, partial output, interrupt, confirm
+the save, approve a restart, decline a deletion, restore, stop.
+
+Learned on the way:
+
+- **Kaggle does not autosave in a tab that has never been shown.** Edits made in
+  a tab opened in the background were not saved after 45 s, confirmed with the
+  official API. After the tab was shown once, saves worked. `notebook_open` now
+  brings such a tab to the front.
+- **The editor is ready before the notebook is loaded.** Settings, and possibly
+  cells, arrive later. `notebook_open` now waits for them.
+
+Still to check: more than 5 minutes hidden in a row, and edits surviving a page
+reload through the real extension (shown in phase 0 with the spike).

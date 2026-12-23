@@ -14,6 +14,7 @@ interface Options {
   secret: string;
   handle(method: Method, params: Record<string, unknown>, serverId: string): Promise<unknown>;
   onChange(): void;
+  onLost?(serverId: string): void;
   createSocket?(url: string): WebSocket;
 }
 
@@ -74,7 +75,10 @@ export class ServerLink {
         clearTimeout(deadline);
         const was = this.connected;
         this.connected = false;
-        if (was) this.o.onChange();
+        if (was) {
+          this.o.onLost?.(serverId);
+          this.o.onChange();
+        }
         resolve(false);
       });
     });

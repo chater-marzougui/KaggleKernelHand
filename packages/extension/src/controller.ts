@@ -11,6 +11,7 @@ export interface OpenNotebook {
 export interface Browser {
   notebooks(): Promise<OpenNotebook[]>;
   openTab(ref: string): Promise<number>;
+  show(tabId: number): Promise<void>;
   call(
     tabId: number,
     target: 'page' | 'notebook',
@@ -66,6 +67,11 @@ export class Controller {
     } finally {
       release();
     }
+  }
+
+  /** Frees the notebooks of an agent that has disconnected. */
+  release(serverId: string): void {
+    for (const [ref, lock] of this.locks) if (lock.owner === serverId) this.locks.delete(ref);
   }
 
   private lock(ref: string, owner: string): () => void {
@@ -148,10 +154,17 @@ export class Controller {
     const tab = (await this.browser.notebooks()).find((n) => n.ref === ref);
     const tabId = tab?.tabId ?? (await this.browser.openTab(ref));
     const end = Date.now() + 60_000;
+    let readySince: number | null = null;
     for (;;) {
       const state = await this.state(tabId).catch(() => null);
-      if (state?.ready) {
-        await this.browser.call(tabId, 'page', 'probe'); // starts save tracking
+      readySince = state?.ready ? (readySince ?? Date.now()) : null;
+      // The editor appears before the notebook's cells and settings are loaded.
+      const loaded = state?.accelerator || (readySince && Date.now() - readySince >= 15_000);
+      if (state?.ready && loaded) {
+        // Also starts save tracking.
+        if (!(await this.browser.call(tabId, 'page', 'everShown'))) {
+          await this.browser.show(tabId);
+        }
         return { ref, ...state };
       }
       if (Date.now() > end) {

@@ -3,7 +3,7 @@ import { Controller, type Browser } from '../src/controller';
 
 const REF = 'me/my-notebook';
 
-function setup({ allowed = [REF], open = [REF], approve = true } = {}) {
+function setup({ allowed = [REF], open = [REF], approve = true, shown = true } = {}) {
   let list = [...allowed];
   let tabs = open.map((ref, i) => ({ tabId: i + 1, ref, title: ref }));
   const state = {
@@ -18,6 +18,7 @@ function setup({ allowed = [REF], open = [REF], approve = true } = {}) {
   const asked: string[] = [];
   const browser: Browser = {
     notebooks: async () => tabs,
+    show: async (tabId) => void calls.push(`show ${tabId}`),
     openTab: async (ref) => {
       tabs = [...tabs, { tabId: 99, ref, title: ref }];
       return 99;
@@ -25,6 +26,7 @@ function setup({ allowed = [REF], open = [REF], approve = true } = {}) {
     call: async (_tab, target, method) => {
       calls.push(`${target}.${method}`);
       if (method === 'state') return { ...state };
+      if (method === 'everShown') return shown;
       if (method === 'saveState') return { ...saves };
       if (method === 'sessionRunning') return state.kernel !== null;
       if (method === 'session') state.kernel = 'idle';
@@ -95,6 +97,18 @@ describe('which notebooks', () => {
   });
 });
 
+describe('a notebook tab that was never shown', () => {
+  // Kaggle does not autosave in such a tab.
+  it.each([
+    [false, true],
+    [true, false],
+  ])('shown before: %s, brought to the front on open: %s', async (shown, expected) => {
+    const { c, calls } = setup({ shown });
+    await c.handle('open', { ref: REF }, 's1');
+    expect(calls.includes('show 1')).toBe(expected);
+  });
+});
+
 describe('approval', () => {
   it.each([
     [5, 0],
@@ -157,6 +171,31 @@ describe('edits', () => {
   });
 });
 
+describe('opening while the page is still loading', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('waits for the notebook content, which arrives after the editor', async () => {
+    const { c, state } = setup();
+    state.accelerator = null;
+    let opened: any;
+    void c.handle('open', { ref: REF }, 's1').then((r) => (opened = r));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(opened).toBeUndefined();
+    state.accelerator = 'none';
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(opened).toMatchObject({ accelerator: 'none' });
+  });
+
+  it('opens anyway if the setting never appears', async () => {
+    const { c, state } = setup();
+    state.accelerator = null;
+    const opened = c.handle('open', { ref: REF }, 's1');
+    await vi.advanceTimersByTimeAsync(17_000);
+    expect(await opened).toMatchObject({ ready: true, accelerator: null });
+  });
+});
+
 describe('sharing', () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
@@ -170,6 +209,15 @@ describe('sharing', () => {
     vi.advanceTimersByTime(119_000);
     await expect(c.handle('read', { ref: REF }, 's2')).rejects.toEqual(code('NOTEBOOK_BUSY'));
     vi.advanceTimersByTime(2_000);
+    await c.handle('read', { ref: REF }, 's2');
+  });
+
+  it('frees a notebook as soon as its agent disconnects', async () => {
+    const { c } = setup();
+    await c.handle('read', { ref: REF }, 's1');
+    c.release('s2');
+    await expect(c.handle('read', { ref: REF }, 's2')).rejects.toEqual(code('NOTEBOOK_BUSY'));
+    c.release('s1');
     await c.handle('read', { ref: REF }, 's2');
   });
 

@@ -60,6 +60,13 @@ export function createPageAdapter(win: any) {
       return { pressed: true };
     },
 
+    /** Kaggle does not autosave in a tab that has never been visible. */
+    everShown: (): boolean =>
+      win.document.visibilityState === 'visible' ||
+      win.performance
+        .getEntriesByType('visibility-state')
+        .some((e: { name: string }) => e.name === 'visible'),
+
     markEdit() {
       edits.push(Date.now());
     },

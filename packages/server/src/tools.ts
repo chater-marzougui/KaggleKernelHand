@@ -28,6 +28,9 @@ const operation = z.discriminatedUnion('op', [
   z.object({ op: z.literal('delete'), cell, hash }),
 ]);
 
+const NOT_SAVED =
+  'Some edits have not been saved by Kaggle after 40 seconds. Ask the user to click the notebook tab, and not to close or reload it, then check again.';
+
 type Link = Pick<BrowserLink, 'request' | 'waitForExtension'>;
 const READ = { readOnlyHint: true, openWorldHint: true };
 
@@ -47,18 +50,19 @@ export function createServer(link: Link): McpServer {
     method: Method,
     params: Record<string, unknown>,
     timeoutMs: number,
-    extra: object = {},
+    extra: object | ((result: Record<string, any>) => object) = {},
   ) => {
     try {
       // The extension looks for new servers every 30 seconds.
       await link.waitForExtension(35_000);
       const result = (await link.request(method, params, timeoutMs)) as Record<string, any>;
       const { image, ...rest } = result;
+      const more = typeof extra === 'function' ? extra(result) : extra;
       return {
         content: [
           {
             type: 'text' as const,
-            text: JSON.stringify({ via: 'live', ...rest, ...extra }, null, 1),
+            text: JSON.stringify({ via: 'live', ...rest, ...more }, null, 1),
           },
           ...(image ? [{ type: 'image' as const, data: image.data, mimeType: image.mime }] : []),
         ],
@@ -87,7 +91,10 @@ export function createServer(link: Link): McpServer {
       }),
       annotations: READ,
     },
-    ({ wait_for_save }) => live('status', { waitForSave: wait_for_save }, 60_000),
+    ({ wait_for_save }) =>
+      live('status', { waitForSave: wait_for_save }, 60_000, (r) =>
+        r.notebooks?.some((n: any) => n.saves?.unknown > 0) ? { advice: NOT_SAVED } : {},
+      ),
   );
 
   server.registerTool(

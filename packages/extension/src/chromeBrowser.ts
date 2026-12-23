@@ -87,6 +87,10 @@ export const chromeBrowser: Browser = {
     return tab.id!;
   },
 
+  async show(tabId) {
+    await chrome.tabs.update(tabId, { active: true });
+  },
+
   call(tabId, target, method, param, timeoutMs = 10_000) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(
