@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "KaggleKernelHand spike (throwaway)",
+  "version": "0.0.1",
+  "description": "Feasibility test. Remove when finished.",
+  "content_scripts": [
+    {
+      "matches": ["https://kkb-production.jupyter-proxy.kaggle.net/*"],
+      "js": ["spike.js"],
+      "world": "MAIN",
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ]
+}

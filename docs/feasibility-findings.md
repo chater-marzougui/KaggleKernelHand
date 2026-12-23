@@ -1,0 +1,60 @@
+# Feasibility findings (2026-12-23)
+
+Tested on a live, private Kaggle notebook with `spike/extension`, one CPU
+session, no GPU time. Verdict: the hybrid design (official MCP/CLI plus a
+Chrome extension for the live editor) is feasible.
+
+## Works
+
+| Capability                               | How                                                               | Observed                                                     |
+| ---------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------ |
+| Read, insert, edit, move, delete cells   | `jupyterapp` notebook `sharedModel` (MAIN world, notebook iframe) | under 10 ms each                                             |
+| Start session                            | click "Start session" in the kaggle.com page                      | kernel idle after 25 s                                       |
+| Run a cell, read text/image/error output | `notebook:run-cell`, then `getOutputs()`                          | about 0.4-0.7 s for small cells                              |
+| Read output while a cell is running      | `getOutputs()` during the run                                     | yes                                                          |
+| Run code without a cell                  | `kernel.requestExecute`                                           | about 0.1 s                                                  |
+| Interrupt / restart kernel               | `kernel.interrupt()` / `kernel.restart()`                         | 0.1 s / 2.3 s; state survives interrupt, not restart         |
+| Stop session                             | click "Stop session"                                              | no dialog                                                    |
+| Change accelerator, toggle internet      | Session options panel, session off                                | works; choosing a GPU opens a dialog showing remaining quota |
+
+`run-cell` resolves to `false` when the cell raises or is interrupted.
+
+## Must handle
+
+1. **Jupyter's save does not save to Kaggle.** `docmanager:save` and
+   `context.save()` clear Jupyter's dirty flag but send nothing. Kaggle
+   autosaves by itself: in the traced edit, `UpdateKernelDraft` was sent 7.6 s
+   after the change and "Draft saved" returned at 8.2 s. Reloading before that
+   lost the edit. "Draft saved" can also refer to an earlier edit. A tool must
+   not report success until the save for _its_ edit has completed.
+   A simple detector (request seen + label) also missed one save that had
+   worked, so this needs a more reliable signal.
+2. **Deleting several cells quickly opens a blocking `confirm()`.** The page
+   freezes until it is answered.
+3. **Cell IDs change on page reload.** Never cache them across reloads.
+4. **Two frames.** Cells and kernel live in the
+   `kkb-production.jupyter-proxy.kaggle.net` iframe; session, accelerator,
+   internet, inputs and versions live in the kaggle.com page.
+5. **Session URLs contain credentials.** Redact them before anything leaves
+   the iframe.
+
+## Not tested
+
+- Secrets, Save Version, creating a notebook from the UI
+- GPU/TPU sessions; changing accelerator or internet while a session is running
+- Tab hidden for more than 5 minutes in a row (stricter Chrome throttling), or
+  the computer asleep or locked
+- Large notebooks, very large outputs, or a person editing at the same time
+- Connecting straight to the Kaggle Jupyter Server URL
+
+## Phase 0 results
+
+| Question                                                   | Answer                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Is there a reliable save signal?                           | **Yes, two.** (1) The page's own `fetch` to `UpdateKernelDraft`: an edit is saved when a request that started after it returns 200. (2) The official MCP's `get_notebook_info` returns the current draft, not only saved versions, so it can confirm independently.                                                                                                          |
+| How long does a save take?                                 | **Up to about 31 s.** Autosaves were about 30 s apart (30.3 s and 29.4 s measured). Synthetic Ctrl+S, blur and visibilitychange events did not trigger one sooner. This replaces the "about 7 s" impression above.                                                                                                                                                           |
+| Can several cells be deleted without the blocking box?     | Yes. Four deletions spaced 2 s, 1 s and 0.5 s apart all passed without it.                                                                                                                                                                                                                                                                                                   |
+| Can a dataset be attached live?                            | Yes. Add Input accepts a dataset URL, giving one exact match. Files were visible to the running kernel after 2.7 s, under `/kaggle/input/datasets/<owner>/<slug>/`. Removing it also worked live.                                                                                                                                                                            |
+| Do signed-in official MCP calls work with the CLI's token? | Yes, with `~/.kaggle/access_token` as a bearer token (quota and notebook info).                                                                                                                                                                                                                                                                                              |
+| Does closing the tab end the session?                      | No. After closing and reopening the notebook, the session was still running and usable.                                                                                                                                                                                                                                                                                      |
+| Does it work while the tab is hidden?                      | **Yes, up to about 3 minutes in a row.** The user browsed in another tab during a 7-minute test. 5 of 8 cell runs happened with the page truly hidden (no frames drawn); all returned complete output in 3.3-4.5 s, and autosave kept running. Page timers slowed to about 1 s, so tools should rely on messages and keep their timers in the extension's background worker. |
