@@ -1,4 +1,5 @@
 import { createPageAdapter } from '../adapters/kagglePage';
+import { install } from './install';
 
-const w = window as any;
-w[Symbol.for('kkh.page')] ??= createPageAdapter(window);
+declare const __BUILD__: string;
+install(window, 'kkh.page', __BUILD__, (previous) => createPageAdapter(window, { previous }));

@@ -54,6 +54,16 @@ describe('knowing when an edit is saved', () => {
     expect(page.saveState().pending).toBe(0);
   });
 
+  it('still counts edits as unsaved when its code is replaced', async () => {
+    const { win, page, autosave } = setup();
+    page.markEdit();
+    const next = createPageAdapter(win, { previous: page });
+    expect(next.saveState().pending).toBe(1);
+    vi.advanceTimersByTime(5000);
+    await autosave();
+    expect(next.saveState().pending).toBe(0);
+  });
+
   it('does not count a failed save', async () => {
     const { page, autosave } = setup();
     page.markEdit();

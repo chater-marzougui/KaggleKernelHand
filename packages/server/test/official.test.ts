@@ -332,8 +332,15 @@ describe('results of a run', () => {
     beforeEach(() => void (folder = mkdtempSync(join(tmpdir(), 'kkh-'))));
     afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
+    it('asks before writing to the computer', async () => {
+      const { call } = await setup({ answers, elicit: 'decline' });
+      const r = await call('run_download', { notebook: REF, folder, files: ['out.txt'] });
+      expect(r.text).toMatch(/^APPROVAL_DENIED/);
+      expect(existsSync(join(folder, 'out.txt'))).toBe(false);
+    });
+
     it('saves the chosen files and never replaces one', async () => {
-      const { call } = await setup({ answers });
+      const { call } = await setup({ answers, elicit: 'accept' });
       const args = { notebook: REF, folder, files: ['out.txt'] };
       expect((await call('run_download', args)).isError).toBeFalsy();
       expect(readFileSync(join(folder, 'out.txt'), 'utf8')).toBe('file content');

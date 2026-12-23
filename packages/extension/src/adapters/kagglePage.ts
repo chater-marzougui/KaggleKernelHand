@@ -27,8 +27,16 @@ const changed = (what: string) =>
   );
 const invalid = (message: string, next: string) => new KkhError('INVALID_REQUEST', message, next);
 
-export function createPageAdapter(win: any, { patienceMs = 10_000 } = {}) {
-  let edits: number[] = [];
+interface Options {
+  patienceMs?: number;
+  /** The adapter this one replaces after an update of the extension. */
+  previous?: { saveState(): SaveState };
+}
+
+export function createPageAdapter(win: any, { patienceMs = 10_000, previous }: Options = {}) {
+  const before = previous?.saveState();
+  // Unsaved edits must not be forgotten. Their times are, so start them over.
+  let edits: number[] = Array(before ? before.pending + before.unknown : 0).fill(Date.now());
   let lastSavedAt: number | null = null;
   let uploadStarted: number | null = null;
 

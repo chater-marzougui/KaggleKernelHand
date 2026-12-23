@@ -320,14 +320,14 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
     'run_download',
     {
       description:
-        "Download output files of a notebook's latest full run into a local folder. Never replaces existing files.",
+        "Download output files of a notebook's latest full run into a local folder. Needs the user's approval, and never replaces existing files.",
       inputSchema: z.object({
         notebook: notebookName,
         folder: z.string().describe('Absolute path of a local folder'),
         files: z.array(z.string()).min(1).max(50).describe('File names from run_status'),
       }),
     },
-    ({ notebook, folder, files }) =>
+    ({ notebook, folder, files }, context) =>
       reply(async () => {
         const bad = (message: string) =>
           new KkhError('INVALID_REQUEST', message, 'Correct the request and try again.');
@@ -342,6 +342,15 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
             throw bad(`"${name}" would be saved outside the folder.`);
           }
           return { url: file.url, path };
+        });
+        await requireApproval(link, context, {
+          title: `Save ${files.length} file${files.length === 1 ? '' : 's'} to this computer?`,
+          action: 'Save',
+          facts: [
+            { label: 'From', value: notebook },
+            { label: 'Folder', value: folder },
+            { label: 'Files', value: files.join('\n') },
+          ],
         });
         const saved: string[] = [];
         for (const { url, path } of jobs) {

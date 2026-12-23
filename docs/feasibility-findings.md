@@ -110,3 +110,13 @@ Learned on the way:
 
 Not checked live: an approved competition submission, attaching competition data
 or a notebook's output, a live GPU session, and TPUs.
+
+## After the redesign
+
+An updated extension left its old code in tabs that were already open, and status
+then failed there. Page code now carries a build mark and is replaced when it
+differs, keeping count of unsaved edits.
+
+The first part of the security review found three things, now fixed: Windows could
+run a `kaggle.exe` from the agent's working folder, some credential file names
+were not blocked from uploads, and downloads were written without asking.

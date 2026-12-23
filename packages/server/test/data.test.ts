@@ -153,6 +153,9 @@ describe('creating a dataset', () => {
       'access_token',
       'server.pem',
       'credentials.json',
+      'prod.env',
+      'service-account.json',
+      'putty.ppk',
       'id_rsa',
     ];
     for (const f of secrets) writeFileSync(join(folder, f), 'SECRET');

@@ -5,7 +5,7 @@ import { KkhError } from '@kkh/protocol';
 
 const FOLDERS = new Set(['node_modules', '__pycache__', 'venv', 'env', 'dataset-metadata.json']);
 const SECRETS =
-  /^(kaggle\.json|access_token|credentials?(\..*)?|secrets?(\..*)?|id_(rsa|dsa|ecdsa|ed25519).*|.*\.(pem|key|p12|pfx|keystore))$/i;
+  /^(kaggle\.json|access_token|credentials?(\..*)?|secrets?(\..*)?|id_(rsa|dsa|ecdsa|ed25519).*|service[-_]?account.*\.json|.*\.(env|pem|key|ppk|p12|pfx|jks|keystore))$/i;
 
 export interface FolderContent {
   files: { path: string; size: number }[];

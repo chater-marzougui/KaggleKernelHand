@@ -48,7 +48,8 @@ kaggle.com/settings/api.
   deleting more than five cells at once, and any official Kaggle tool that
   changes something. The question appears in Chrome, or in your agent if Chrome
   is not connected.
-- Uploading files and submitting to a competition always ask. You see the file
+- Uploading files, saving files to your computer and submitting to a competition
+  always ask. You see the file
   list first. Hidden files and common credential files are never uploaded, but do
   check the list.
 - Notebooks and datasets they create are private. A full run keeps a notebook's settings.
