@@ -46,12 +46,12 @@ try {
   const open = await call('notebook_open');
   check('open the notebook', !open.failed, open.failed ? open.text : `${open.seconds}s`);
   if (open.failed) throw new Error('Cannot continue without the notebook.');
-  if (open.data.accelerator?.toLowerCase() !== 'none') {
+  if (open.data.accelerator.toLowerCase() !== 'none') {
     throw new Error(`Accelerator is ${open.data.accelerator}. This check is CPU only.`);
   }
   original = JSON.stringify((await call('notebook_read')).data.cells.map((c) => c.source));
 
-  if (!open.data.kernel) {
+  if (open.data.session === 'off') {
     const early = await call('code_run', { code: '1' });
     check(
       'refuse to run without a session',

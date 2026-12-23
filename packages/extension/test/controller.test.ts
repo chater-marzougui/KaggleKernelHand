@@ -91,7 +91,7 @@ describe('which notebooks', () => {
   it('does not reveal the state of a notebook that is open but not allowed', async () => {
     const { c, calls } = setup({ allowed: [] });
     expect(await c.handle('status', {}, 's1')).toEqual({
-      notebooks: [{ ref: REF, title: REF, allowed: false }],
+      notebooks: [{ ref: REF, allowed: false }],
     });
     expect(calls).toEqual([]);
   });
@@ -149,6 +149,35 @@ describe('approval', () => {
   });
 });
 
+describe('questions from the server', () => {
+  it('shows them to the user and passes on the answer', async () => {
+    for (const approve of [true, false]) {
+      const { c, asked } = setup({ approve });
+      const r = await c.handle('approve', { title: 'Run on a GPU?', details: ['x'] }, 's1');
+      expect(r).toEqual({ approved: approve });
+      expect(asked).toEqual(['Run on a GPU?']);
+    }
+  });
+});
+
+it('describes the session plainly, without internal details', async () => {
+  const { c, state } = setup();
+  expect(await c.handle('open', { ref: REF }, 's1')).toEqual({
+    ref: REF,
+    session: 'idle',
+    accelerator: 'none',
+  });
+  state.kernel = null;
+  const { notebooks }: any = await c.handle('status', {}, 's1');
+  expect(notebooks[0]).toEqual({
+    ref: REF,
+    allowed: true,
+    session: 'off',
+    accelerator: 'none',
+    saves: { pending: 0, unknown: 0, lastSavedAt: null },
+  });
+});
+
 describe('edits', () => {
   const run = async (change: boolean, fail: boolean) => {
     const { c, calls, edit, state } = setup();
@@ -192,7 +221,7 @@ describe('opening while the page is still loading', () => {
     state.accelerator = null;
     const opened = c.handle('open', { ref: REF }, 's1');
     await vi.advanceTimersByTimeAsync(17_000);
-    expect(await opened).toMatchObject({ ready: true, accelerator: null });
+    expect(await opened).toMatchObject({ session: 'idle', accelerator: 'unknown' });
   });
 });
 

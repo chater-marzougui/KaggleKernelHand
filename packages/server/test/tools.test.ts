@@ -10,7 +10,11 @@ async function setup(answer: (method: string, params: any) => unknown = () => ({
   const request = vi.fn(async (method: string, params: any, _timeout: number) =>
     answer(method, params),
   );
-  const server = createServer({ request, waitForExtension: async () => true } as any);
+  const official = { call: async () => ({}), tools: async () => [] };
+  const server = createServer(
+    { request, connected: true, waitForExtension: async () => true } as any,
+    official as any,
+  );
   const [a, b] = InMemoryTransport.createLinkedPair();
   client = new Client({ name: 'test', version: '1' });
   await Promise.all([server.connect(b as any), client.connect(a)]);
@@ -38,10 +42,15 @@ const CALLS: [string, object, string][] = [
   ['session_control', { notebook: REF, action: 'start' }, 'session'],
 ];
 
-it('offers exactly the phase 1 tools', async () => {
+const OFFICIAL =
+  'kaggle_call_tool kaggle_find_tool notebook_create notebook_lint notebook_list notebook_run_all run_download run_status'.split(
+    ' ',
+  );
+
+it('offers exactly the planned tools', async () => {
   await setup();
   const { tools } = await client.listTools();
-  expect(tools.map((t) => t.name).sort()).toEqual(CALLS.map((c) => c[0]).sort());
+  expect(tools.map((t) => t.name).sort()).toEqual([...CALLS.map((c) => c[0]), ...OFFICIAL].sort());
   for (const t of tools) expect(t.description!.length).toBeGreaterThan(30);
 });
 
@@ -55,13 +64,13 @@ describe.each(CALLS)('%s', (name, args, method) => {
     if (name !== 'kkh_status') expect(request.mock.calls[0]![1].ref).toBe(REF);
   });
 
-  it('passes on a failure with its code and what to do next', async () => {
+  it.skipIf(name === 'kkh_status')('passes on a failure with its code and advice', async () => {
     const { call } = await setup(() => {
-      throw new KkhError('EXTENSION_NOT_CONNECTED', 'Not connected.', 'Open Chrome.');
+      throw new KkhError('NOTEBOOK_BUSY', 'In use.', 'Wait.');
     });
     const r = await call(name, args);
     expect(r.isError).toBe(true);
-    expect(r.text).toBe('EXTENSION_NOT_CONNECTED: Not connected.\nNext: Open Chrome.');
+    expect(r.text).toBe('NOTEBOOK_BUSY: In use.\nNext: Wait.');
   });
 });
 

@@ -1,4 +1,5 @@
 export * from './auth';
+export * from './text';
 
 export const PROTOCOL_VERSION = 1;
 export const PORTS = [47821, 47822, 47823, 47824, 47825];
@@ -20,6 +21,9 @@ export type ErrorCode =
   | 'SAVE_PENDING'
   | 'USER_ACTION_NEEDED'
   | 'APPROVAL_DENIED'
+  | 'APPROVAL_UNAVAILABLE'
+  | 'KAGGLE_AUTH'
+  | 'KAGGLE_ERROR'
   | 'KAGGLE_UI_CHANGED'
   | 'INVALID_REQUEST'
   | 'STOPPED'
@@ -57,7 +61,16 @@ export class KkhError extends Error {
 }
 
 export type Method =
-  'status' | 'open' | 'read' | 'edit' | 'run' | 'output' | 'exec' | 'kernel' | 'session';
+  | 'status'
+  | 'open'
+  | 'read'
+  | 'edit'
+  | 'run'
+  | 'output'
+  | 'exec'
+  | 'kernel'
+  | 'session'
+  | 'approve';
 
 export type Message =
   | { t: 'hello'; v: number; nonce: string }

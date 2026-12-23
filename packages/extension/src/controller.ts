@@ -34,6 +34,12 @@ interface NotebookState {
 const LOCK_MS = 120_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** What agents are told about a notebook. */
+const describe = (s: NotebookState) => ({
+  session: s.kernel ?? 'off',
+  accelerator: s.accelerator ?? 'unknown',
+});
+
 /** Decides whether a request may run, then carries it out. */
 export class Controller {
   stopped = false;
@@ -50,6 +56,10 @@ export class Controller {
       );
     }
     if (method === 'status') return this.status(params);
+    if (method === 'approve') {
+      const details = Array.isArray(params.details) ? params.details.map(String) : [];
+      return { approved: await this.browser.approve({ title: String(params.title), details }) };
+    }
 
     const ref = params.ref;
     if (typeof ref !== 'string' || !/^[\w-]+\/[\w-]+$/.test(ref)) {
@@ -123,13 +133,13 @@ export class Controller {
   private async status(params: Record<string, any>) {
     const allowed = await this.browser.allowed();
     const report = async (n: OpenNotebook) => {
-      const base = { ref: n.ref, title: n.title, allowed: allowed.includes(n.ref) };
+      const base = { ref: n.ref, allowed: allowed.includes(n.ref) };
       if (!base.allowed) return base;
       try {
         const saves = params.waitForSave
           ? await this.waitForSave(n.tabId)
           : await this.browser.call(n.tabId, 'page', 'saveState');
-        return { ...base, ...(await this.state(n.tabId)), saves };
+        return { ...base, ...describe(await this.state(n.tabId)), saves };
       } catch (e) {
         return { ...base, problem: KkhError.from(e).message };
       }
@@ -165,7 +175,7 @@ export class Controller {
         if (!(await this.browser.call(tabId, 'page', 'everShown'))) {
           await this.browser.show(tabId);
         }
-        return { ref, ...state };
+        return { ref, ...describe(state) };
       }
       if (Date.now() > end) {
         throw new KkhError(
@@ -231,7 +241,9 @@ export class Controller {
     const end = Date.now() + 150_000;
     for (;;) {
       state = await this.state(tabId).catch(() => state);
-      if (state.kernel && state.kernel !== 'unknown' && state.kernel !== 'starting') return state;
+      if (state.kernel && state.kernel !== 'unknown' && state.kernel !== 'starting') {
+        return describe(state);
+      }
       if (Date.now() > end) {
         throw new KkhError(
           'TIMEOUT',

@@ -5,6 +5,7 @@
   "type": "module",
   "main": "src/index.ts",
   "dependencies": {
+    "@astral-sh/ruff-wasm-nodejs": "^0.17.8",
     "@modelcontextprotocol/server": "^2.6.0",
     "ws": "^8.23.4",
     "zod": "^4.6.7"

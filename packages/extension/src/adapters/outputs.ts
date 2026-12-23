@@ -1,27 +1,8 @@
-import type { OutputView } from '@kkh/protocol';
+import { cleanText, shorten, type OutputView } from '@kkh/protocol';
+
+export { cleanText };
 
 export const TEXT_LIMIT = 4000;
-
-/** Removes Kaggle session URLs, JWTs and API tokens. */
-export function scrub(s: string): string {
-  return s
-    .replace(/\/k\/[^\s"'<>]*?\/proxy/g, '/k/[removed]/proxy')
-    .replace(/eyJ[\w-]{5,}\.[\w-]*\.[\w.-]*/g, '[removed]')
-    .replace(/KGAT_[\w-]+/g, '[removed]');
-}
-
-export function cleanText(s: string): string {
-  const plain = s
-    // eslint-disable-next-line no-control-regex
-    .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')
-    .replace(/\r+\n/g, '\n');
-  const lines = plain.split('\n').map((line) => {
-    if (!line.includes('\r')) return line;
-    // A progress bar redraws one line; only its last state matters.
-    return line.split('\r').filter(Boolean).at(-1) ?? '';
-  });
-  return scrub(lines.join('\n'));
-}
 
 const join = (v: unknown): string =>
   Array.isArray(v) ? v.join('') : typeof v === 'string' ? v : '';
@@ -50,12 +31,7 @@ export function outputText(outputs: any[]): string {
 export function viewOutputs(outputs: any[]): OutputView {
   const full = outputText(outputs);
   const failed = outputs.find((o) => o.output_type === 'error');
-  let text = full;
-  if (full.length > TEXT_LIMIT) {
-    const note = `\n[... ${full.length} characters in total; use cell_output to read the rest ...]\n`;
-    const room = TEXT_LIMIT - note.length;
-    text = full.slice(0, Math.ceil(room / 2)) + note + full.slice(-Math.floor(room / 2));
-  }
+  const text = shorten(full, TEXT_LIMIT, 'use cell_output to read the rest');
   return {
     text,
     length: full.length,
