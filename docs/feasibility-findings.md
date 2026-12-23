@@ -84,5 +84,11 @@ taken title, read and lint without Chrome, full run (39 s), log, download, and
 settings kept afterwards. The Kaggle facts it relies on are listed in the
 [phase 2 plan](superpowers/plans/2026-12-23-phase-2-official-tools.md).
 
-Not checked live: GPU/TPU full runs, and questions asked through the agent's own
-prompt when Chrome is not connected (covered by automated tests).
+The live notebook check passed all 17 again with the updated extension.
+
+A full GPU run also worked, after approval in Chrome: two Tesla T4s, both seen by
+PyTorch. It **queued for over 12 minutes**, then ran in under a minute. Kaggle omits the
+status of a queued run, so an empty answer means "queued".
+
+Not checked live: TPU runs, and questions asked through the agent's own prompt
+when Chrome is not connected (covered by automated tests).
