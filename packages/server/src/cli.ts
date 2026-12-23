@@ -9,10 +9,13 @@ import { VERSION, createServer } from './tools';
 const HELP = `KaggleKernelHand ${VERSION}
 Lets an AI agent work in your Kaggle notebooks. Unofficial.
 
-  kagglekernelhand              Start the MCP server. Your agent runs this.
-  kagglekernelhand pair         Show the key that pairs the Chrome extension.
-  kagglekernelhand pair --new   Replace the key.
-  kagglekernelhand doctor       Check the setup and say what to fix.`;
+In the KaggleKernelHand folder:
+
+  npm run pair               Show the key that pairs the Chrome extension.
+  npm run pair -- --new      Replace the key.
+  npm run doctor             Check the setup and say what to fix.
+
+Without a command, this starts the MCP server. Your agent does that.`;
 
 async function doctor(): Promise<void> {
   const secret = loadSecret();

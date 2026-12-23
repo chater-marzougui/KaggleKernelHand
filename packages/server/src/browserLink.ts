@@ -153,7 +153,7 @@ export class BrowserLink {
         new KkhError(
           'EXTENSION_NOT_CONNECTED',
           'The KaggleKernelHand Chrome extension is not connected.',
-          'Ask the user to open Chrome, check the extension is installed, and paste the key from `kagglekernelhand pair` into it.',
+          'Ask the user to open Chrome, check the extension is installed, and paste the key from `npm run pair` into it.',
         ),
       );
     }

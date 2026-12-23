@@ -1,6 +1,6 @@
 # Feasibility findings (2026-12-23)
 
-Tested on a live, private Kaggle notebook with `spike/extension`, one CPU
+Tested on a live, private Kaggle notebook with a throwaway test extension, one CPU
 session, no GPU time. Verdict: the hybrid design (official MCP/CLI plus a
 Chrome extension for the live editor) is feasible.
 

@@ -16,7 +16,7 @@ it('passes a complete setup', async () => {
 
 it.each([
   ['an old Node', { nodeVersion: '20.9.0' }, 'nodejs.org'],
-  ['no pairing key', { paired: false }, 'kagglekernelhand pair'],
+  ['no pairing key', { paired: false }, 'npm run pair'],
   [
     'a bad token',
     {

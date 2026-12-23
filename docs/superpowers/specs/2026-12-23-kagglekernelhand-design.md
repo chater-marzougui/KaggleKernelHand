@@ -1,6 +1,9 @@
 # KaggleKernelHand design
 
 Status: approved by the owner on 2026-12-23. Phase 0 done the same day.
+Built the same day through phase 3. The owner then decided to keep it a personal
+tool: phase 4 (npm and the Chrome Web Store) is dropped, and `npx` commands below
+are `npm run` commands instead.
 Evidence: [feasibility findings](../../feasibility-findings.md).
 Items marked **(call)** are choices made by the author, not by the owner.
 

@@ -31,8 +31,7 @@ const nameOf = (ref: string) => ref.split('/')[1] ?? ref;
 function headline(o: Overview): [string, string] {
   if (!o.paired) return ['Connect your agent', 'Two steps, once.'];
   if (o.stopped) return ['Agents are stopped', 'They cannot see or do anything here.'];
-  if (o.wrongKey)
-    return ['The key does not match', 'Run the pair command again and change the key.'];
+  if (o.wrongKey) return ['The key does not match', 'Run npm run pair, then change the key below.'];
   if (o.busy) return ['An agent is working', 'You can keep using Chrome.'];
   if (o.agents === 0) return ['Waiting for an agent', 'It connects within 30 seconds of starting.'];
   return [

@@ -36,13 +36,13 @@ export async function diagnose(setup: Setup): Promise<Finding[]> {
       'Pairing key',
       setup.paired,
       setup.paired ? 'created' : 'not created yet',
-      'Run `kagglekernelhand pair` and paste the key into the extension.',
+      'Run `npm run pair` and paste the key into the extension.',
     ),
     result(
       'Chrome extension',
       chrome,
       !setup.paired ? 'checked after pairing' : chrome ? 'connected' : 'did not connect',
-      'Open Chrome and click the extension. It must show as paired, not stopped, and use the key from `kagglekernelhand pair`.',
+      'Open Chrome and click the extension. It must show as paired, not stopped, and use the key from `npm run pair`.',
     ),
     result(
       'Kaggle API token',

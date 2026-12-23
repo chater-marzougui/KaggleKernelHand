@@ -2,6 +2,7 @@
   "name": "kagglekernelhand-monorepo",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "workspaces": [
     "packages/*"
@@ -11,6 +12,8 @@
   },
   "scripts": {
     "build": "node packages/server/build.mjs && node packages/extension/build.mjs",
+    "pair": "node packages/server/dist/cli.js pair",
+    "doctor": "node packages/server/dist/cli.js doctor",
     "types": "tsc --noEmit",
     "test": "vitest run",
     "format": "prettier --write .",
