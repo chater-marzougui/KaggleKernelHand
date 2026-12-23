@@ -11,7 +11,7 @@ function setup(html = '') {
     () => new Promise((r) => (respond = (ok) => r({ ok, status: ok ? 200 : 500, body: 'body' }))),
   );
   win.fetch = original;
-  const page = createPageAdapter(win);
+  const page = createPageAdapter(win, { patienceMs: 200 });
   /** One autosave as Kaggle does it: upload the content, then update the draft. */
   const autosave = async (ok = true) => {
     const upload = win.fetch('https://www.kaggle.com/api/i/blobs.BlobsService/StartBlobUpload');
@@ -113,5 +113,158 @@ describe('the session', () => {
     expect(() => page.session({ action: 'start' })).toThrow(
       expect.objectContaining({ code: 'KAGGLE_UI_CHANGED' }),
     );
+  });
+});
+
+/** Imitates Kaggle's side panel: menus appear late, and a GPU needs a second click. */
+function panel({ confirmWorks = true, results = ['Add Dataset Iris Species'] } = {}) {
+  const { win, page } = setup(`
+    <button aria-label="Start session"></button>
+    <button aria-label="Expand Session options"></button>
+    <div id="options"></div>
+    <button id="add">Add Input</button><button aria-label="Add cell options"></button>
+    <div id="inputs"></div><div id="results"></div><div id="layer"></div>`);
+  const doc = win.document;
+  const $ = (s: string) => doc.querySelector(s);
+  const later = (f: () => void) => setTimeout(f, 5);
+  const pressed: string[] = [];
+  const addButton = (parent: any, text: string, onClick: () => void, label = '') => {
+    const b = doc.createElement('button');
+    b.textContent = text;
+    if (label) b.setAttribute('aria-label', label);
+    b.addEventListener('click', () => {
+      pressed.push(label || text);
+      onClick();
+    });
+    parent.append(b);
+  };
+
+  $('[aria-label="Expand Session options"]').addEventListener('click', () =>
+    later(() => {
+      $('#options').innerHTML = `
+        <div role="combobox" aria-label="Select Accelerator. None currently selected."></div>
+        <label><input type="checkbox" checked>Internet on</label>`;
+      const combo = $('[role=combobox]');
+      const set = (name: string) =>
+        combo.setAttribute('aria-label', `Select Accelerator. ${name} currently selected.`);
+      combo.addEventListener('mousedown', () =>
+        later(() => {
+          $('#layer').innerHTML = ['None', 'GPU T4 x2', 'TPU v5e-8']
+            .map((o) => `<li role="option">${o}</li>`)
+            .join('');
+          for (const o of doc.querySelectorAll('[role=option]')) {
+            o.addEventListener('click', () => {
+              const name = o.textContent;
+              $('#layer').innerHTML = '';
+              if (name === 'None') return set(name);
+              $('#layer').innerHTML = '<div role="dialog"></div>';
+              addButton($('[role=dialog]'), 'Cancel', () => {});
+              addButton($('[role=dialog]'), `Turn on ${name}`, () => {
+                $('#layer').innerHTML = '';
+                if (confirmWorks) set(name);
+              });
+            });
+          }
+        }),
+      );
+      const box = $('input[type=checkbox]');
+      box.addEventListener('click', () => {
+        box.nextSibling.textContent = box.checked ? 'Internet on' : 'Internet off';
+      });
+    }),
+  );
+
+  const attach = (title: string) => {
+    const row = doc.createElement('div');
+    $('#inputs').append(row);
+    addButton(
+      row,
+      '',
+      () =>
+        later(() => {
+          $('#layer').innerHTML = '<ul role="menu"><li role="menuitem">open Remove</li></ul>';
+          $('#layer li').innerHTML = '<span>delete</span><span>Remove</span>';
+          $('#layer li').addEventListener('click', () => row.remove());
+        }),
+      `More actions for (${title})`,
+    );
+  };
+  $('#add').addEventListener('click', () =>
+    later(() => {
+      $('#results').innerHTML = '<input placeholder="Search keyword or URL"><div></div>';
+      const list = $('#results div');
+      for (const old of ['Add Dataset Popular one', 'Add Dataset Other']) {
+        addButton(list, '+', () => attach('WRONG'), old);
+      }
+      $('#results input').addEventListener('keydown', (e: any) => {
+        if (e.key !== 'Enter') return;
+        pressed.push($('#results input').value);
+        later(() => {
+          list.innerHTML = '';
+          for (const label of results) {
+            addButton(list, '+', () => later(() => attach('Iris Species')), label);
+          }
+        });
+      });
+    }),
+  );
+  return { page, pressed };
+}
+
+describe('the environment', () => {
+  it('reads and changes the accelerator and internet', async () => {
+    const { page, pressed } = panel();
+    expect(await page.environment()).toEqual({ accelerator: 'None', internet: true });
+    expect(await page.setEnvironment({ accelerator: 'gpu_t4x2', internet: false })).toEqual({
+      accelerator: 'GPU T4 x2',
+      internet: false,
+    });
+    expect(pressed).toEqual(['Turn on GPU T4 x2']);
+    expect(await page.setEnvironment({ accelerator: 'none' })).toEqual({
+      accelerator: 'None',
+      internet: false,
+    });
+  });
+
+  it('does not claim a change that did not happen', async () => {
+    const { page } = panel({ confirmWorks: false });
+    await expect(page.setEnvironment({ accelerator: 'gpu_t4x2' })).rejects.toMatchObject({
+      code: 'KAGGLE_UI_CHANGED',
+    });
+  });
+});
+
+describe('attached data', () => {
+  const iris = { url: 'https://www.kaggle.com/datasets/uciml/iris', label: 'Dataset' };
+
+  it('attaches the one exact match, lists it and removes it', async () => {
+    const { page, pressed } = panel();
+    expect(await page.inputs({ action: 'attach', ...iris })).toEqual({
+      attached: ['Iris Species'],
+      added: 'Iris Species',
+    });
+    expect(pressed).toEqual([iris.url, 'Add Dataset Iris Species']);
+    expect(await page.inputs({ action: 'list' })).toEqual({ attached: ['Iris Species'] });
+    expect(await page.inputs({ action: 'detach', title: 'Iris Species' })).toEqual({
+      attached: [],
+    });
+  });
+
+  it.each([[[]], [['Add Dataset A', 'Add Dataset B']], [['Add Notebook Output Iris']]])(
+    'attaches nothing when the results are %j',
+    async (results) => {
+      const { page } = panel({ results });
+      await expect(page.inputs({ action: 'attach', ...iris })).rejects.toMatchObject({
+        code: 'INVALID_REQUEST',
+      });
+      expect(await page.inputs({ action: 'list' })).toEqual({ attached: [] });
+    },
+  );
+
+  it('refuses to detach what is not attached', async () => {
+    const { page } = panel();
+    await expect(page.inputs({ action: 'detach', title: 'x' })).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+    });
   });
 });

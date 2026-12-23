@@ -22,6 +22,7 @@ export type ErrorCode =
   | 'USER_ACTION_NEEDED'
   | 'APPROVAL_DENIED'
   | 'APPROVAL_UNAVAILABLE'
+  | 'CLI_MISSING'
   | 'KAGGLE_AUTH'
   | 'KAGGLE_ERROR'
   | 'KAGGLE_UI_CHANGED'
@@ -70,7 +71,9 @@ export type Method =
   | 'exec'
   | 'kernel'
   | 'session'
-  | 'approve';
+  | 'approve'
+  | 'environment'
+  | 'inputs';
 
 export type Message =
   | { t: 'hello'; v: number; nonce: string }
@@ -81,6 +84,13 @@ export type Message =
   | { t: 'res'; id: number; result?: unknown; error?: WireError }
   | { t: 'ping' }
   | { t: 'pong' };
+
+export type Accelerator = 'none' | 'gpu_t4x2' | 'tpu_v5e8';
+
+export type InputsRequest =
+  | { action: 'list' }
+  | { action: 'attach'; url: string; label: string }
+  | { action: 'detach'; title: string };
 
 export type CellType = 'code' | 'markdown';
 

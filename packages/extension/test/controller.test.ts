@@ -139,6 +139,28 @@ describe('approval', () => {
     expect(asked).toHaveLength(times);
   });
 
+  it.each([
+    [{ accelerator: 'gpu_t4x2' }, 1],
+    [{ accelerator: 'tpu_v5e8' }, 1],
+    [{ accelerator: 'none' }, 0],
+    [{ internet: true }, 0],
+  ])('changing the environment to %j asks %i times', async (change, times) => {
+    const { c, asked, state, calls } = setup();
+    state.kernel = null;
+    await c.handle('environment', { ref: REF, ...change }, 's1');
+    expect(asked).toHaveLength(times);
+    expect(calls).toContain('page.setEnvironment');
+  });
+
+  it('does not change the environment under a running session', async () => {
+    const { c, calls, asked } = setup();
+    await expect(
+      c.handle('environment', { ref: REF, accelerator: 'gpu_t4x2' }, 's1'),
+    ).rejects.toEqual(code('INVALID_REQUEST'));
+    expect(asked).toHaveLength(0);
+    expect(calls).not.toContain('page.setEnvironment');
+  });
+
   it('presses nothing when a GPU is declined', async () => {
     const { c, calls, state } = setup({ approve: false });
     Object.assign(state, { kernel: null, accelerator: 'nvidiaTeslaT4' });

@@ -36,6 +36,15 @@ export function approvalFor(
       details: [notebook, 'All variables and loaded data will be lost. The cells stay.'],
     };
   }
+  if (method === 'environment' && params.accelerator && params.accelerator !== 'none') {
+    return {
+      title: 'Turn on a GPU or TPU for this notebook?',
+      details: [
+        notebook,
+        `Accelerator: ${params.accelerator}. Sessions started with it use your weekly quota.`,
+      ],
+    };
+  }
   if (method === 'session' && params.action === 'start') {
     const { accelerator } = context;
     if (accelerator?.toLowerCase() === 'none') return null;

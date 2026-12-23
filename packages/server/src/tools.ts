@@ -2,6 +2,8 @@ import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { APPROVAL_MS, KkhError, type Method } from '@kkh/protocol';
 import type { BrowserLink } from './browserLink';
+import { runKaggleCli, type RunCli } from './cliRunner';
+import { registerDataTools } from './dataTools';
 import { lintCells } from './lint';
 import { Official } from './official';
 import { notebookName as notebook, readDraft, registerOfficialTools } from './officialTools';
@@ -38,7 +40,11 @@ const hoursLeft = (q: any): string | undefined => {
   return `${Math.round((total - hours(q.time_used ?? '0s')) * 10) / 10} of ${total} hours left`;
 };
 
-export function createServer(link: BrowserLink, official = new Official()): McpServer {
+export function createServer(
+  link: BrowserLink,
+  official = new Official(),
+  runCli: RunCli = runKaggleCli,
+): McpServer {
   const server = new McpServer(
     { name: 'kagglekernelhand', version: '0.1.0' },
     {
@@ -251,5 +257,6 @@ export function createServer(link: BrowserLink, official = new Official()): McpS
   );
 
   registerOfficialTools(server, link, official);
+  registerDataTools(server, link, official, runCli);
   return server;
 }

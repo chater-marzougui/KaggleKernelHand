@@ -43,7 +43,7 @@ const CALLS: [string, object, string][] = [
 ];
 
 const OFFICIAL =
-  'kaggle_call_tool kaggle_find_tool notebook_create notebook_lint notebook_list notebook_run_all run_download run_status'.split(
+  'competition_submit dataset_create dataset_update environment_set notebook_inputs kaggle_call_tool kaggle_find_tool notebook_create notebook_lint notebook_list notebook_run_all run_download run_status'.split(
     ' ',
   );
 

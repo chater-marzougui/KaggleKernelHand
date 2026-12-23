@@ -31,7 +31,7 @@ it('serves tools over stdio and prints nothing else', async () => {
   const errors: unknown[] = [];
   client.onerror = (e) => errors.push(e);
   await client.connect(transport);
-  expect((await client.listTools()).tools).toHaveLength(17);
+  expect((await client.listTools()).tools).toHaveLength(22);
   await client.close();
   expect(errors).toEqual([]);
 });

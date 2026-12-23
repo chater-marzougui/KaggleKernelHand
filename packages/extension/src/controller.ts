@@ -221,6 +221,18 @@ export class Controller {
       case 'kernel':
         await this.ask(method, params);
         return this.browser.call(tabId, 'notebook', 'kernel', rest, 45_000);
+      case 'environment':
+        if (await this.browser.call(tabId, 'page', 'sessionRunning')) {
+          throw new KkhError(
+            'INVALID_REQUEST',
+            'The environment cannot be changed while a session is running.',
+            'Stop the session first with session_control. That loses all variables.',
+          );
+        }
+        await this.ask(method, params);
+        return this.browser.call(tabId, 'page', 'setEnvironment', rest, 60_000);
+      case 'inputs':
+        return this.browser.call(tabId, 'page', 'inputs', rest, 60_000);
       case 'session':
         return params.action === 'start' ? this.start(params, tabId) : this.stop(tabId);
       default:
