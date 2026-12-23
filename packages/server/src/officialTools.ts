@@ -279,15 +279,27 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
     },
     ({ notebook }) =>
       reply(async () => {
-        const s = await official.call('get_notebook_session_status', target(notebook));
-        const state = s.status ? String(s.status).toLowerCase() : 'queued_or_never_run';
+        const s = await official
+          .call('get_notebook_session_status', target(notebook))
+          .catch((e) => {
+            if (/No runs found/.test(e.message)) return { status: 'never_run' };
+            throw e;
+          });
+        // Kaggle leaves the status out when it is "queued", its first value.
+        const state = String(s.status ?? 'queued').toLowerCase();
         const base = {
           via,
           notebook,
           state,
           ...(s.failure_message && { problem: s.failure_message }),
         };
-        if (state === 'queued_or_never_run' || state === 'queued') return base;
+        if (state === 'never_run') return base;
+        if (state === 'queued') {
+          return {
+            ...base,
+            hint: 'Waiting for a machine. A GPU or TPU can take many minutes. Check again in a minute or more. Kaggle also shows this for a version that was only saved.',
+          };
+        }
         const o = await output(notebook);
         const log = readableLog(o.log);
         return {

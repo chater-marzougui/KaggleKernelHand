@@ -309,9 +309,21 @@ describe('results of a run', () => {
     expect(r.text).not.toContain('eyJ');
   });
 
-  it('says when there is nothing to report yet', async () => {
-    const { call } = await setup();
-    expect((await call('run_status', { notebook: REF })).json().state).toBe('queued_or_never_run');
+  it('tells a queued run from a notebook that was never run', async () => {
+    // Kaggle leaves the status out when it is "queued", its first value.
+    const queued = await (await setup()).call('run_status', { notebook: REF });
+    expect(queued.json()).toMatchObject({ state: 'queued', hint: expect.stringContaining('GPU') });
+    await client.close();
+    const { call } = await setup({
+      answers: {
+        get_notebook_session_status: () => {
+          throw new Error('No runs found for this kernel.');
+        },
+      },
+    });
+    const never = await call('run_status', { notebook: REF });
+    expect(never.isError).toBeFalsy();
+    expect(never.json().state).toBe('never_run');
   });
 
   describe('downloading', () => {
