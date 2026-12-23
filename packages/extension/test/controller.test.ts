@@ -13,6 +13,8 @@ function setup({ allowed = [REF], open = [REF], approve = true, shown = true } =
     revision: 0,
   };
   const edit = { run: () => void state.revision++ };
+  /** What the Kaggle page shows, which can differ from what the notebook file says. */
+  const onPage = { accelerator: null as string | null };
   const saves = { pending: 0, unknown: 0, lastSavedAt: null as number | null };
   const calls: string[] = [];
   const asked: string[] = [];
@@ -27,6 +29,8 @@ function setup({ allowed = [REF], open = [REF], approve = true, shown = true } =
       calls.push(`${target}.${method}`);
       if (method === 'state') return { ...state };
       if (method === 'everShown') return shown;
+      if (method === 'environment') return { accelerator: onPage.accelerator, internet: true };
+      if (method === 'shownAccelerator') return onPage.accelerator;
       if (method === 'saveState') return { ...saves };
       if (method === 'sessionRunning') return state.kernel !== null;
       if (method === 'session') state.kernel = 'idle';
@@ -40,7 +44,16 @@ function setup({ allowed = [REF], open = [REF], approve = true, shown = true } =
     allowed: async () => list,
     allow: async (ref) => void (list = [...list, ref]),
   };
-  return { c: new Controller(browser), state, saves, calls, asked, edit, allowed: () => list };
+  return {
+    c: new Controller(browser),
+    onPage,
+    state,
+    saves,
+    calls,
+    asked,
+    edit,
+    allowed: () => list,
+  };
 }
 
 const code = (c: string) => expect.objectContaining({ code: c });
@@ -129,12 +142,15 @@ describe('approval', () => {
   });
 
   it.each([
-    ['none', 0],
-    ['nvidiaTeslaT4', 1],
-    [null, 1],
-  ])('starting with accelerator %s asks %i times', async (accelerator, times) => {
-    const { c, asked, state } = setup();
-    Object.assign(state, { kernel: null, accelerator });
+    ['None', 'none', 0],
+    ['None', null, 0],
+    ['GPU T4 x2', 'none', 1],
+    ['GPU T4 x2', null, 1],
+    [null, 'none', 1],
+  ])('starting with %s on the page and %s in the file asks %i times', async (page, file, times) => {
+    const { c, asked, state, onPage } = setup();
+    Object.assign(state, { kernel: null, accelerator: file });
+    onPage.accelerator = page;
     await c.handle('session', { ref: REF, action: 'start' }, 's1');
     expect(asked).toHaveLength(times);
   });
@@ -162,8 +178,9 @@ describe('approval', () => {
   });
 
   it('presses nothing when a GPU is declined', async () => {
-    const { c, calls, state } = setup({ approve: false });
-    Object.assign(state, { kernel: null, accelerator: 'nvidiaTeslaT4' });
+    const { c, calls, state, onPage } = setup({ approve: false });
+    state.kernel = null;
+    onPage.accelerator = 'GPU T4 x2';
     await expect(c.handle('session', { ref: REF, action: 'start' }, 's1')).rejects.toEqual(
       code('APPROVAL_DENIED'),
     );
@@ -182,20 +199,21 @@ describe('questions from the server', () => {
   });
 });
 
-it('describes the session plainly, without internal details', async () => {
-  const { c, state } = setup();
+it('describes the session plainly, as the page shows it', async () => {
+  const { c, state, onPage } = setup();
   expect(await c.handle('open', { ref: REF }, 's1')).toEqual({
     ref: REF,
     session: 'idle',
     accelerator: 'none',
   });
   state.kernel = null;
+  onPage.accelerator = 'GPU T4 x2';
   const { notebooks }: any = await c.handle('status', {}, 's1');
   expect(notebooks[0]).toEqual({
     ref: REF,
     allowed: true,
     session: 'off',
-    accelerator: 'none',
+    accelerator: 'GPU T4 x2',
     saves: { pending: 0, unknown: 0, lastSavedAt: null },
   });
 });

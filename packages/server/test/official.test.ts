@@ -177,6 +177,7 @@ describe('creating a notebook', () => {
     });
     expect(request).not.toHaveProperty('slug');
     expect(request).not.toHaveProperty('id');
+    expect(JSON.parse(request.text).metadata.kaggle.accelerator).toBe('none');
     expect(JSON.parse(request.text).cells[0]).toMatchObject({ cell_type: 'code', source: 'x = 1' });
   });
 });

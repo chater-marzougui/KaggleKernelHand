@@ -69,7 +69,7 @@ try {
   press('APPROVE to upload a new version');
   const updated = await call('dataset_update', { dataset, folder, notes: 'one more row' });
   check('update the dataset', Boolean(updated.data), updated.data ? '' : updated.text);
-  await pause(8000);
+  await pause(20_000); // the old version still counts as ready at first
   check('Kaggle finishes the new version', await ready());
 
   const code =
@@ -106,6 +106,11 @@ try {
   press('APPROVE to turn on a GPU (no session is started, so no quota is used)');
   const gpu = await call('environment_set', { notebook, accelerator: 'gpu_t4x2' });
   check('choose a GPU', /T4/.test(gpu.data?.accelerator), gpu.text);
+  const seen = await call('kkh_status');
+  check(
+    'the status shows the GPU',
+    /T4/.test(seen.data?.notebooks.find((n) => n.ref === notebook)?.accelerator),
+  );
   const none = await call('environment_set', { notebook, accelerator: 'none', internet: false });
   check(
     'set both back',
@@ -122,6 +127,13 @@ try {
     name: 'uciml/iris',
   });
   check('attach another dataset', iris.data?.added === 'Iris Species', iris.text);
+  const twice = await call('notebook_inputs', {
+    notebook,
+    action: 'attach',
+    kind: 'dataset',
+    name: 'uciml/iris',
+  });
+  check('notice it is already attached', twice.data?.already === true, twice.text);
   if (iris.data) {
     const gone = await call('notebook_inputs', {
       notebook,

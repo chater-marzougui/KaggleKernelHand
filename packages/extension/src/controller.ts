@@ -35,9 +35,9 @@ const LOCK_MS = 120_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** What agents are told about a notebook. */
-const describe = (s: NotebookState) => ({
+const describe = (s: NotebookState, shown: string | null) => ({
   session: s.kernel ?? 'off',
-  accelerator: s.accelerator ?? 'unknown',
+  accelerator: shown ?? s.accelerator ?? 'unknown',
 });
 
 /** Decides whether a request may run, then carries it out. */
@@ -127,6 +127,13 @@ export class Controller {
     return tab.tabId;
   }
 
+  /** The page is right about the accelerator: the notebook's own copy can be missing or old. */
+  private accelerator = (tabId: number): Promise<string | null> =>
+    this.browser.call(tabId, 'page', 'environment', undefined, 30_000).then(
+      (e) => e.accelerator ?? null,
+      () => null,
+    );
+
   private state = (tabId: number): Promise<NotebookState> =>
     this.browser.call(tabId, 'notebook', 'state');
 
@@ -139,7 +146,8 @@ export class Controller {
         const saves = params.waitForSave
           ? await this.waitForSave(n.tabId)
           : await this.browser.call(n.tabId, 'page', 'saveState');
-        return { ...base, ...describe(await this.state(n.tabId)), saves };
+        const shown = await this.browser.call(n.tabId, 'page', 'shownAccelerator');
+        return { ...base, ...describe(await this.state(n.tabId), shown), saves };
       } catch (e) {
         return { ...base, problem: KkhError.from(e).message };
       }
@@ -175,7 +183,7 @@ export class Controller {
         if (!(await this.browser.call(tabId, 'page', 'everShown'))) {
           await this.browser.show(tabId);
         }
-        return { ref, ...describe(state) };
+        return { ref, ...describe(state, await this.accelerator(tabId)) };
       }
       if (Date.now() > end) {
         throw new KkhError(
@@ -246,15 +254,16 @@ export class Controller {
 
   private async start(params: Record<string, any>, tabId: number) {
     let state = await this.state(tabId);
+    const accelerator = await this.accelerator(tabId);
     if (!(await this.browser.call(tabId, 'page', 'sessionRunning'))) {
-      await this.ask('session', params, state);
+      await this.ask('session', params, { accelerator });
       await this.browser.call(tabId, 'page', 'session', { action: 'start' });
     }
     const end = Date.now() + 150_000;
     for (;;) {
       state = await this.state(tabId).catch(() => state);
       if (state.kernel && state.kernel !== 'unknown' && state.kernel !== 'starting') {
-        return describe(state);
+        return describe(state, accelerator);
       }
       if (Date.now() > end) {
         throw new KkhError(

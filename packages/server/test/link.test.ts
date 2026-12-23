@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { EXTENSION_ORIGIN, KkhError, PORTS } from '@kkh/protocol';
 import { BrowserLink } from '../src/browserLink';
-import { ServerLink } from '../../extension/src/serverLink';
+import { ServerLink, isListening } from '../../extension/src/serverLink';
 
 const SECRET = 'correct-key';
 type Handler = (method: string, params: any, serverId: string) => Promise<unknown>;
@@ -101,6 +101,15 @@ describe('server and extension link', () => {
     await expect(server.request('read', {}, 50)).rejects.toMatchObject({
       code: 'EXTENSION_NOT_CONNECTED',
     });
+  });
+
+  it('can be found with a plain request, which reveals nothing', async () => {
+    expect(await isListening(port)).toBe(true);
+    const body = await (await fetch(`http://127.0.0.1:${port}`)).text();
+    expect(body).not.toContain(SECRET);
+    expect(body).not.toContain(server.id);
+    await server.close();
+    expect(await isListening(port)).toBe(false);
   });
 
   it('gives a second server the next free port', async () => {

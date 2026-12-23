@@ -18,6 +18,24 @@ interface Options {
   createSocket?(url: string): WebSocket;
 }
 
+/**
+ * Checks for a server with an ordinary request before opening a WebSocket.
+ * Chrome lists every refused WebSocket as an error of the extension, and there
+ * is nothing wrong when no agent is running.
+ */
+export async function isListening(port: number): Promise<boolean> {
+  try {
+    await fetch(`http://127.0.0.1:${port}/`, {
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(2000),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The extension's end of the link to one MCP server. */
 export class ServerLink {
   connected = false;

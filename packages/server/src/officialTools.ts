@@ -147,6 +147,7 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
         const text = JSON.stringify({
           metadata: {
             kernelspec: { language: 'python', display_name: 'Python 3', name: 'python3' },
+            kaggle: { accelerator: 'none', isGpuEnabled: false, isInternetEnabled: internet },
           },
           nbformat: 4,
           nbformat_minor: 4,

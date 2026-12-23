@@ -48,7 +48,14 @@ async function setup({ approve = true, official = {}, cli }: Options = {}) {
     if (args[1] === 'view') return '- username: me\n';
     const at = args.indexOf('-p');
     if (args[1] === 'metadata') {
-      const meta = { id: 'me/my-data', title: 'My data', description: 'Kept text' };
+      // The CLI writes this shape, which it does not accept back.
+      const info = {
+        datasetSlug: 'my-data',
+        title: 'My data',
+        subtitle: '',
+        description: 'Kept text',
+      };
+      const meta = { info: { ...info, licenses: [{ name: 'CC0-1.0' }] } };
       writeFileSync(join(args[at + 1]!, 'dataset-metadata.json'), JSON.stringify(meta));
       return 'Downloaded metadata';
     }
@@ -198,7 +205,12 @@ describe('updating a dataset', () => {
     const r = await call('dataset_update', { dataset: 'me/my-data', folder, notes: 'more rows' });
     expect(r.failed).toBe(false);
     expect(asked[0]!.details.join('\n')).toContain('only these files');
-    expect(JSON.parse(sent['dataset-metadata.json']!).description).toBe('Kept text');
+    expect(JSON.parse(sent['dataset-metadata.json']!)).toEqual({
+      id: 'me/my-data',
+      title: 'My data',
+      description: 'Kept text',
+      licenses: [{ name: 'CC0-1.0' }],
+    });
   });
 
   it("refuses someone else's dataset", async () => {

@@ -114,14 +114,23 @@ export function createPageAdapter(win: any, { patienceMs = 10_000 } = {}) {
 
   const attached = () => all('button').flatMap((e) => ATTACHED.exec(labelOf(e))?.[1] ?? []);
 
+  const searchBox = () =>
+    win.document.querySelector('input[placeholder="Search keyword or URL"]') as HTMLInputElement;
+  const addInput = () => all('button').find((e) => /Add Input$/.test(textOf(e)));
+
+  /** The Add Input panel hides the list of attached data, so close it first. */
+  async function showList() {
+    let panel: Element | null | undefined = searchBox();
+    while (panel && !/^\W*Add Input/.test(textOf(panel))) panel = panel.parentElement;
+    // Its first Close button. Escape would hide the whole sidebar.
+    (panel?.querySelector('button[aria-label="Close"]') as HTMLElement | null)?.click();
+    if (!(await until(() => !searchBox() && addInput()))) throw changed('The list of inputs');
+  }
+
   async function attach(url: string, label: string) {
-    const search = () =>
-      win.document.querySelector('input[placeholder="Search keyword or URL"]') as HTMLInputElement;
-    if (!search())
-      all('button')
-        .find((e) => /Add Input$/.test(textOf(e)))
-        ?.click();
-    const input = await until(search);
+    const had = attached();
+    addInput()!.click();
+    const input = await until(searchBox);
     if (!input) throw changed('The Add Input panel');
 
     const adders = () =>
@@ -142,13 +151,13 @@ export function createPageAdapter(win: any, { patienceMs = 10_000 } = {}) {
       return now.length === 1 && adders().length === 1 && isAdd(now[0]!) ? now[0] : null;
     });
     if (!match) {
-      throw invalid(
-        `Kaggle found no single match for ${url}. It may not exist, or may already be attached.`,
-        'Check the name, and use notebook_inputs with action "list" to see what is attached.',
-      );
+      throw invalid(`Kaggle found no single match for ${url}.`, 'Check the name.');
     }
-    const had = attached();
+    const title = labelOf(match).slice(`Add ${label} `.length);
+    if (had.includes(title)) return { added: title, already: true };
     match.click();
+    await new Promise((r) => setTimeout(r, Math.min(1000, patienceMs / 10)));
+    await showList();
     const added = await until(() => attached().find((t) => !had.includes(t)));
     if (!added) {
       throw new KkhError(
@@ -157,7 +166,7 @@ export function createPageAdapter(win: any, { patienceMs = 10_000 } = {}) {
         'Ask the user to look at the notebook tab.',
       );
     }
-    return added;
+    return { added };
   }
 
   async function detach(title: string) {
@@ -199,6 +208,9 @@ export function createPageAdapter(win: any, { patienceMs = 10_000 } = {}) {
         .getEntriesByType('visibility-state')
         .some((e: { name: string }) => e.name === 'visible'),
 
+    /** Read without touching the page: null while the options are folded away. */
+    shownAccelerator: () => (combo() ? readEnvironment().accelerator : null),
+
     async environment() {
       await openOptions();
       return readEnvironment();
@@ -217,12 +229,15 @@ export function createPageAdapter(win: any, { patienceMs = 10_000 } = {}) {
     },
 
     async inputs(request: InputsRequest) {
-      if (request.action === 'attach') {
-        const added = await attach(request.url, request.label);
-        return { attached: attached(), added };
+      await showList();
+      try {
+        const result = request.action === 'attach' ? await attach(request.url, request.label) : {};
+        if (request.action === 'detach') await detach(request.title);
+        await showList();
+        return { attached: attached(), ...result };
+      } finally {
+        if (searchBox()) await showList().catch(() => {});
       }
-      if (request.action === 'detach') await detach(request.title);
-      return { attached: attached() };
     },
 
     markEdit() {

@@ -174,9 +174,10 @@ function panel({ confirmWorks = true, results = ['Add Dataset Iris Species'] } =
     }),
   );
 
+  const inputs = $('#inputs');
   const attach = (title: string) => {
     const row = doc.createElement('div');
-    $('#inputs').append(row);
+    inputs.append(row);
     addButton(
       row,
       '',
@@ -189,9 +190,20 @@ function panel({ confirmWorks = true, results = ['Add Dataset Iris Species'] } =
       `More actions for (${title})`,
     );
   };
+  // The panel takes the place of the list of attached data, as on Kaggle.
   $('#add').addEventListener('click', () =>
     later(() => {
-      $('#results').innerHTML = '<input placeholder="Search keyword or URL"><div></div>';
+      const hidden = [$('#inputs'), $('#add')];
+      hidden.forEach((e) => e.remove());
+      $('#results').innerHTML =
+        '<b>Add Input</b><button aria-label="Close" id="close"></button>' +
+        '<p><input placeholder="Search keyword or URL"><button aria-label="Close"></button></p><div></div>';
+      $('#close').addEventListener('click', () =>
+        later(() => {
+          $('#results').innerHTML = '';
+          doc.body.append(...hidden);
+        }),
+      );
       const list = $('#results div');
       for (const old of ['Add Dataset Popular one', 'Add Dataset Other']) {
         addButton(list, '+', () => attach('WRONG'), old);
@@ -215,6 +227,7 @@ describe('the environment', () => {
   it('reads and changes the accelerator and internet', async () => {
     const { page, pressed } = panel();
     expect(await page.environment()).toEqual({ accelerator: 'None', internet: true });
+    expect(page.shownAccelerator()).toBe('None');
     expect(await page.setEnvironment({ accelerator: 'gpu_t4x2', internet: false })).toEqual({
       accelerator: 'GPU T4 x2',
       internet: false,
@@ -260,6 +273,25 @@ describe('attached data', () => {
       expect(await page.inputs({ action: 'list' })).toEqual({ attached: [] });
     },
   );
+
+  it('does not attach the same thing twice', async () => {
+    const { page, pressed } = panel();
+    await page.inputs({ action: 'attach', ...iris });
+    pressed.length = 0;
+    expect(await page.inputs({ action: 'attach', ...iris })).toEqual({
+      attached: ['Iris Species'],
+      added: 'Iris Species',
+      already: true,
+    });
+    expect(pressed).toEqual([iris.url]);
+  });
+
+  it('does not call the list empty when it cannot be seen', async () => {
+    const { page } = setup('<button aria-label="Start session"></button>');
+    await expect(page.inputs({ action: 'list' })).rejects.toMatchObject({
+      code: 'KAGGLE_UI_CHANGED',
+    });
+  });
 
   it('refuses to detach what is not attached', async () => {
     const { page } = panel();

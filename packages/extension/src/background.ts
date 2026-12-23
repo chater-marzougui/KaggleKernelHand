@@ -2,7 +2,7 @@ import { PORTS } from '@kkh/protocol';
 import { answerApproval, getApproval, listenForClosedWindows } from './approvals';
 import { allowedNotebooks, chromeBrowser, openNotebooks, setAllowed } from './chromeBrowser';
 import { Controller } from './controller';
-import { ServerLink } from './serverLink';
+import { ServerLink, isListening } from './serverLink';
 
 const controller = new Controller(chromeBrowser);
 const links = new Map<number, ServerLink>();
@@ -24,6 +24,7 @@ async function connect(): Promise<void> {
   if (secret && !stopped) {
     await Promise.all(
       PORTS.filter((port) => !links.has(port)).map(async (port) => {
+        if (!(await isListening(port)) || links.has(port)) return;
         const link = new ServerLink({
           port,
           secret,

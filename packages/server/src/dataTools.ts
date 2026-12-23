@@ -1,4 +1,4 @@
-import { stat, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
@@ -206,7 +206,21 @@ export function registerDataTools(
         });
         await withStaging(folder, content, async (staging) => {
           // Start from the current details, so the description is not lost.
+          const details = join(staging, 'dataset-metadata.json');
           await runCli(['datasets', 'metadata', dataset, '-p', staging]);
+          const saved = JSON.parse(await readFile(details, 'utf8'));
+          const { title, subtitle, description, licenses, keywords } = saved.info ?? saved;
+          await writeFile(
+            details,
+            JSON.stringify({
+              id: dataset,
+              title,
+              ...(subtitle && { subtitle }),
+              ...(description && { description }),
+              ...(licenses && { licenses }),
+              ...(keywords?.length && { keywords }),
+            }),
+          );
           await cli(
             ['datasets', 'version', '-p', staging, '-m', notes, '-r', 'zip', '-t', '-q'],
             /is being created|successfully/i,
