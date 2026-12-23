@@ -1,11 +1,16 @@
 # KaggleKernelHand
 
-Lets an AI agent work in your Kaggle notebooks the way you do: read and edit
-cells, run them in the live session, and see the output, in a notebook you have
-open in Chrome.
+Lets an AI agent work on Kaggle the way you do:
+
+- **Live, in a notebook open in Chrome:** read and edit cells, run them, and see
+  output and plots as they appear
+- **With Chrome closed:** create notebooks, run them in full, read logs and
+  download results
+- **Everything else:** find and call any of Kaggle's official tools, such as
+  competitions, submissions and models
 
 Unofficial. Not affiliated with or endorsed by Kaggle or Google. Early
-development: only the live notebook tools exist so far.
+development.
 
 ## Set up
 
@@ -21,16 +26,24 @@ You need Node 22+ and Chrome 116+.
 
 The extension connects within 30 seconds of the agent starting.
 
+The tools that work without Chrome use your Kaggle API token, from
+`~/.kaggle/access_token` or `KAGGLE_API_TOKEN`. Create one at
+kaggle.com/settings/api.
+
 ## What agents can and cannot do
 
 - They can only touch notebooks you allow, asked once per notebook. You can turn
   each one off, or stop everything, from the extension's popup.
-- You are asked before a session that uses a GPU or TPU, a kernel restart, or
-  deleting more than five cells at once.
+- You are asked before anything that uses a GPU or TPU, a kernel restart,
+  deleting more than five cells at once, and any official Kaggle tool that
+  changes something. The question appears in Chrome, or in your agent if Chrome
+  is not connected.
+- Notebooks they create are private. A full run keeps a notebook's settings.
 - An edit is refused if you changed the cell since the agent read it.
 - Code they run can read any data and secrets attached to that notebook.
-- Session addresses and Kaggle tokens are removed from output. The live tools
-  never read your Kaggle API token.
+- Session addresses and Kaggle tokens are removed from output, and your API token
+  is never shown to the agent. It can still list and read your own notebooks
+  through it without asking.
 
 Kaggle saves edits by itself, up to about 31 seconds after a change. Tools report
 an edit as pending until that save is seen.
@@ -41,5 +54,7 @@ an edit as pending until that save is seen.
 - `node scripts/live-check.mjs owner/notebook` checks the live tools on a real
   notebook, then restores it. It starts a CPU session and asks you to answer two
   approval windows.
+- `node scripts/live-check-official.mjs` checks the tools that work without
+  Chrome on a new private notebook, and prints its name for you to delete
 - [Design](docs/superpowers/specs/2026-12-23-kagglekernelhand-design.md) ·
   [Findings about Kaggle](docs/feasibility-findings.md)

@@ -76,3 +76,13 @@ Learned on the way:
 
 Still to check: more than 5 minutes hidden in a row, and edits surviving a page
 reload through the real extension (shown in phase 0 with the spike).
+
+## Phase 2 live results
+
+`scripts/live-check-official.mjs` passed all 12 checks: quota, create, refuse a
+taken title, read and lint without Chrome, full run (39 s), log, download, and
+settings kept afterwards. The Kaggle facts it relies on are listed in the
+[phase 2 plan](superpowers/plans/2026-12-23-phase-2-official-tools.md).
+
+Not checked live: GPU/TPU full runs, and questions asked through the agent's own
+prompt when Chrome is not connected (covered by automated tests).

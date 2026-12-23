@@ -109,16 +109,16 @@ means the user must approve (section 6).
 
 ### Notebooks
 
-| Tool               | Does                                                  | Backend                             | Ask                             |
-| ------------------ | ----------------------------------------------------- | ----------------------------------- | ------------------------------- |
-| `notebook_list`    | Find the user's notebooks                             | official                            | no                              |
-| `notebook_create`  | New private notebook, saved without running           | official                            | no                              |
-| `notebook_open`    | Open a notebook in Chrome and connect to it           | live                                | first time per notebook         |
-| `notebook_read`    | Cells with handles, hashes and short outputs          | live, else official (current draft) | no                              |
-| `notebook_edit`    | Batch of insert / replace / move / delete             | live                                | see 6                           |
-| `notebook_lint`    | Ruff over the whole notebook, mapped to cells         | local                               | no                              |
-| `notebook_run_all` | Save a version and run it on Kaggle, returns a run id | official                            | GPU/TPU, or replacing a version |
-| `run_status`       | State, logs and output files of a batch run           | official, CLI for logs              | no                              |
+| Tool               | Does                                                  | Backend                             | Ask                     |
+| ------------------ | ----------------------------------------------------- | ----------------------------------- | ----------------------- |
+| `notebook_list`    | Find the user's notebooks                             | official                            | no                      |
+| `notebook_create`  | New private notebook, saved without running           | official                            | no                      |
+| `notebook_open`    | Open a notebook in Chrome and connect to it           | live                                | first time per notebook |
+| `notebook_read`    | Cells with handles, hashes and short outputs          | live, else official (current draft) | no                      |
+| `notebook_edit`    | Batch of insert / replace / move / delete             | live                                | see 6                   |
+| `notebook_lint`    | Ruff over the whole notebook, mapped to cells         | local                               | no                      |
+| `notebook_run_all` | Save a version and run it on Kaggle, returns a run id | official                            | GPU/TPU                 |
+| `run_status`       | State, logs and output files of a batch run           | official                            | no                      |
 
 ### Live cells and kernel
 
@@ -198,8 +198,13 @@ Phase 0 confirmed both signals on live Kaggle.
   full length stated. Images are returned as MCP images, one at a time on request.
 - `cell_run` and `code_run` fail with `NO_SESSION` when none is running. They
   never start one silently.
-- `cell_run` lints first and returns findings with the result. Findings do not
-  block the run, because linters can be wrong.
+- `notebook_run_all` lints first and returns the findings with the run, because a
+  full run takes a while. They do not block it: linters can be wrong. Live cells
+  are quick, so `cell_run` does not lint; `notebook_lint` is there for that.
+- `notebook_run_all` resends all current settings, because Kaggle drops any that
+  are left out. If they cannot be read in full, it refuses to run.
+- `run_download` saves a run's files locally and never replaces an existing file.
+  The agent sees file names only, never the signed addresses.
 
 ### Deleting cells
 
@@ -296,7 +301,7 @@ Every failure returns a code, one plain sentence, and what to do next:
 If the connection drops during an edit or run, the result is "unknown" and the
 agent is told to read the notebook again. Edits are never retried automatically.
 
-The CLI is needed only for dataset upload and batch-run logs. If it is
+The CLI is needed only for dataset upload. If it is
 missing, those tools return `CLI_MISSING` and the rest work.
 
 ## 8. Linting
