@@ -83,7 +83,8 @@ reload the extension, and restart your agent.
 ## Staying in charge
 
 An agent can be wrong, or be misled by text in a notebook. So the decisions that
-matter are yours, in a window the agent cannot click:
+matter are yours. A window opens in Chrome, or your agent's own prompt if Chrome is
+not connected:
 
 | It always asks before                              | Why                                    |
 | -------------------------------------------------- | -------------------------------------- |
@@ -129,8 +130,8 @@ your agent ── MCP ── server on your computer ─┬─ Kaggle's official
 ```
 
 The server listens only on your own computer. It and the extension prove to each
-other that they hold the pairing key before anything else is exchanged. Most of
-the rules above are enforced in the extension, out of the agent's reach.
+other that they hold the pairing key before anything else is exchanged. The
+rules for open notebooks are enforced in the extension, not left to the agent.
 
 Using only Kaggle's official tools means running the whole notebook for every
 change. The extension fills that gap, by working in the editor page itself.
