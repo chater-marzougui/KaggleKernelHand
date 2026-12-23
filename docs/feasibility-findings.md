@@ -120,3 +120,11 @@ differs, keeping count of unsaved edits.
 The first part of the security review found three things, now fixed: Windows could
 run a `kaggle.exe` from the agent's working folder, some credential file names
 were not blocked from uploads, and downloads were written without asking.
+
+The live notebook check then passed all 17, on a tab left open during the update.
+
+The second part of the review closed two ways around approvals: turning on
+internet, or creating a notebook with it, now asks; and deletions are counted over
+an hour, so they cannot be split into small batches. Cells the agent added itself
+are not counted. Still by design: an agent may rewrite cells in an allowed
+notebook without asking.

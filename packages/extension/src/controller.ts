@@ -32,6 +32,7 @@ interface NotebookState {
 }
 
 const LOCK_MS = 120_000;
+const HOUR_MS = 3_600_000;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export interface Activity {
@@ -95,6 +96,10 @@ export class Controller {
   onActivity: (a: Activity) => void = () => {};
   onBusy: (busy: boolean) => void = () => {};
   private working = 0;
+  /** Handles of cells that agents added, which they may delete freely. */
+  private added = new Set<string>();
+  /** When agents deleted the user's cells without asking, by notebook. */
+  private deleted = new Map<string, number[]>();
   private locks = new Map<string, { owner: string; active: number; last: number }>();
 
   constructor(private readonly browser: Browser) {}
@@ -190,7 +195,7 @@ export class Controller {
     };
   }
 
-  private async ask(method: Method, params: Record<string, any>, context = {}): Promise<void> {
+  private async ask(method: Method, params: Record<string, any>, context = {}): Promise<boolean> {
     const request = approvalFor(method, params, context);
     if (request && !(await this.browser.approve(request))) {
       throw new KkhError(
@@ -199,6 +204,7 @@ export class Controller {
         'Do not ask again unless the user tells you to. Suggest another way forward.',
       );
     }
+    return request !== null;
   }
 
   private async allowedTab(ref: string): Promise<number> {
@@ -289,17 +295,34 @@ export class Controller {
       case 'read':
         return this.browser.call(tabId, 'notebook', 'read');
       case 'edit': {
-        await this.ask(method, params);
+        const theirs = params.ops.filter(
+          (o: { op: string; cell: string }) => o.op === 'delete' && !this.added.has(o.cell),
+        ).length;
+        const recent = (this.deleted.get(params.ref) ?? []).filter((t) => Date.now() - t < HOUR_MS);
+        const asked = await this.ask(method, params, {
+          recentDeletions: recent.length,
+          countedDeletions: theirs,
+        });
+        const now = Array<number>(theirs).fill(Date.now());
+        this.deleted.set(params.ref, asked ? [] : [...recent, ...now]);
         const deletions = params.ops.filter((o: { op: string }) => o.op === 'delete').length;
         const before = (await this.state(tabId)).revision;
         try {
-          return await this.browser.call(
+          const result = await this.browser.call(
             tabId,
             'notebook',
             'edit',
             params.ops,
             15_000 + deletions * 1200,
           );
+          // The result lists every cell that was not deleted, in the order asked.
+          params.ops
+            .filter((o: { op: string }) => o.op !== 'delete')
+            .forEach((o: { op: string }, i: number) => {
+              const cell = result?.cells?.[i]?.cell;
+              if (o.op === 'insert' && cell) this.added.add(cell);
+            });
+          return result;
         } finally {
           // Also after a failure: part of the batch may have been applied.
           const after = await this.state(tabId).catch(() => null);

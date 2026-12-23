@@ -12,7 +12,7 @@ function setup({ allowed = [REF], open = [REF], approve = true, shown = true } =
     accelerator: 'none' as string | null,
     revision: 0,
   };
-  const edit = { run: () => void state.revision++ };
+  const edit = { run: () => void state.revision++, result: undefined as unknown };
   /** What the Kaggle page shows, which can differ from what the notebook file says. */
   const onPage = { accelerator: null as string | null };
   const saves = { pending: 0, unknown: 0, lastSavedAt: null as number | null };
@@ -35,7 +35,10 @@ function setup({ allowed = [REF], open = [REF], approve = true, shown = true } =
       if (method === 'saveState') return { ...saves };
       if (method === 'sessionRunning') return state.kernel !== null;
       if (method === 'session') state.kernel = 'idle';
-      if (method === 'edit') edit.run();
+      if (method === 'edit') {
+        edit.run();
+        if (edit.result) return edit.result;
+      }
       return { did: method };
     },
     approve: async (r) => {
@@ -136,6 +139,32 @@ describe('approval', () => {
     expect(calls).toContain('notebook.edit');
   });
 
+  it('cannot be avoided by deleting a few cells at a time', async () => {
+    const { c, asked } = setup();
+    const remove = (from: number, n: number) =>
+      c.handle('edit', { ref: REF, ops: deletions(from + n).slice(from) }, 's1');
+    await remove(0, 3);
+    await remove(3, 2);
+    expect(asked).toEqual([]);
+    await remove(5, 1);
+    expect(asked).toEqual(['Delete 1 more cell?']);
+    await remove(6, 5); // approved, so the count starts again
+    expect(asked).toHaveLength(1);
+  });
+
+  it('does not count cells the agent added itself', async () => {
+    const { c, asked, edit } = setup();
+    const add = { op: 'insert', after: 'end', type: 'code', source: '' };
+    const cells = deletions(12).map((d) => ({ cell: d.cell }));
+    edit.result = { cells };
+    await c.handle('edit', { ref: REF, ops: cells.map(() => add) }, 's1');
+    edit.result = undefined;
+    for (const from of [0, 4, 8]) {
+      await c.handle('edit', { ref: REF, ops: deletions(from + 4).slice(from) }, 's1');
+    }
+    expect(asked).toEqual([]);
+  });
+
   it('asks before a restart but not an interrupt', async () => {
     const { c, asked } = setup();
     await c.handle('kernel', { ref: REF, action: 'interrupt' }, 's1');
@@ -162,7 +191,9 @@ describe('approval', () => {
     [{ accelerator: 'gpu_t4x2' }, 1],
     [{ accelerator: 'tpu_v5e8' }, 1],
     [{ accelerator: 'none' }, 0],
-    [{ internet: true }, 0],
+    [{ internet: true }, 1],
+    [{ internet: false }, 0],
+    [{ accelerator: 'gpu_t4x2', internet: true }, 1],
   ])('changing the environment to %j asks %i times', async (change, times) => {
     const { c, asked, state, calls } = setup();
     state.kernel = null;

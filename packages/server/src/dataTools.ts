@@ -84,7 +84,7 @@ export function registerDataTools(
     'environment_set',
     {
       description:
-        "Change the accelerator or internet access of a notebook open in Chrome. The session must be off. A GPU or TPU needs the user's approval. Internet needs a phone-verified account.",
+        "Change the accelerator or internet access of a notebook open in Chrome. The session must be off. Turning on a GPU, TPU or internet needs the user's approval. Internet also needs a phone-verified account.",
       inputSchema: z.object({
         notebook: notebookName,
         accelerator: z.enum(['none', 'gpu_t4x2', 'tpu_v5e8']).optional(),

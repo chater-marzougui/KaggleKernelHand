@@ -44,8 +44,8 @@ kaggle.com/settings/api.
 
 - They can only touch notebooks you allow, asked once per notebook. You can turn
   each one off, or stop everything, from the extension's popup.
-- You are asked before anything that uses a GPU or TPU, a kernel restart,
-  deleting more than five cells at once, and any official Kaggle tool that
+- You are asked before anything that uses a GPU or TPU, turning on internet, a
+  kernel restart, deleting more than five of your cells within an hour, and any official Kaggle tool that
   changes something. The question appears in Chrome, or in your agent if Chrome
   is not connected.
 - Uploading files, saving files to your computer and submitting to a competition

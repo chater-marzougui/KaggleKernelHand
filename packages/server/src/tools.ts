@@ -150,7 +150,7 @@ export function createServer(
     'notebook_edit',
     {
       description:
-        "Insert, replace, move or delete cells in an open notebook. The batch is refused as a whole if a cell changed since you read it. Returns the new handles and hashes. Deletions happen last, one per second; more than five need the user's approval.",
+        "Insert, replace, move or delete cells in an open notebook. The batch is refused as a whole if a cell changed since you read it. Returns the new handles and hashes. Deletions happen last, one per second; deleting more than five of the user's cells needs their approval.",
       inputSchema: z.object({ notebook, operations: z.array(operation).min(1).max(100) }),
     },
     ({ notebook, operations }) =>

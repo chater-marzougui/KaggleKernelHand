@@ -101,6 +101,7 @@ try {
   press('APPROVE to let agents use the new notebook');
   const open = await call('notebook_open', { notebook });
   check('open it live', open.data?.session === 'off', open.text);
+  press('TURN ON for internet');
   const off = await call('environment_set', { notebook, internet: true });
   check('turn internet on', off.data?.internet === true, off.text);
   press('APPROVE to turn on a GPU (no session is started, so no quota is used)');

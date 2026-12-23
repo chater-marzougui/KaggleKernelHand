@@ -137,13 +137,27 @@ export function registerOfficialTools(server: McpServer, link: BrowserLink, offi
           .array(z.object({ type: z.enum(['code', 'markdown']), source: z.string() }))
           .min(1)
           .max(200),
-        internet: z.boolean().default(false).describe('Needs a phone-verified Kaggle account'),
+        internet: z
+          .boolean()
+          .default(false)
+          .describe("Needs the user's approval and a phone-verified Kaggle account"),
         datasets: z.array(z.string()).default([]).describe('Datasets to attach, as owner/name'),
         competitions: z.array(z.string()).default([]).describe('Competitions to attach'),
       }),
     },
-    ({ title, cells, internet, datasets, competitions }) =>
+    ({ title, cells, internet, datasets, competitions }, context) =>
       reply(async () => {
+        if (internet) {
+          await requireApproval(link, context, {
+            title: 'Create a notebook with internet access?',
+            action: 'Create',
+            facts: [
+              { label: 'Title', value: title },
+              { label: 'Data', value: [...datasets, ...competitions].join('\n') || 'None' },
+            ],
+            warning: 'With internet, its code can send the data attached to it anywhere.',
+          });
+        }
         const text = JSON.stringify({
           metadata: {
             kernelspec: { language: 'python', display_name: 'Python 3', name: 'python3' },

@@ -32,7 +32,7 @@ async function ask(
         mode: 'form',
         message: [
           question.title,
-          ...question.facts.map((f) => `${f.label}: ${f.value}`),
+          ...question.facts.map((f) => `${f.label}: ${f.value.replaceAll('\n', ', ')}`),
           question.warning ?? '',
         ]
           .join('\n')

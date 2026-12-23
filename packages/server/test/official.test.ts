@@ -182,6 +182,17 @@ describe('creating a notebook', () => {
   });
 });
 
+it('asks before creating a notebook with internet access', async () => {
+  const args = { title: 'Online one', cells: [{ type: 'code', source: '1' }], internet: true };
+  const no = await setup({ elicit: 'decline' });
+  expect((await no.call('notebook_create', args)).text).toMatch(/^APPROVAL_DENIED/);
+  expect(no.calls).toEqual([]);
+  await client.close();
+  const yes = await setup({ elicit: 'accept' });
+  await yes.call('notebook_create', args);
+  expect(yes.calls[0]!.request.enableInternet).toBe(true);
+});
+
 describe('running a whole notebook', () => {
   const answers = { save_notebook: () => ({ ref: '/code/me/nb', version_number: 4 }) };
 

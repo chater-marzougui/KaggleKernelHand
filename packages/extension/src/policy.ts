@@ -6,7 +6,13 @@ export const MAX_FREE_DELETIONS = 5;
 export function approvalFor(
   method: Method,
   params: Record<string, any>,
-  context: { accelerator?: string | null } = {},
+  context: {
+    accelerator?: string | null;
+    /** Cells of the user's that agents deleted lately without asking. */
+    recentDeletions?: number;
+    /** How many of the user's cells this edit deletes. */
+    countedDeletions?: number;
+  } = {},
 ): Question | null {
   const notebook = { label: 'Notebook', value: String(params.ref) };
   if (method === 'open') {
@@ -20,11 +26,19 @@ export function approvalFor(
   }
   if (method === 'edit') {
     const count = (params.ops as { op: string }[]).filter((o) => o.op === 'delete').length;
-    if (count > MAX_FREE_DELETIONS) {
+    const recent = context.recentDeletions ?? 0;
+    if (
+      count > MAX_FREE_DELETIONS ||
+      (context.countedDeletions && recent + count > MAX_FREE_DELETIONS)
+    ) {
+      const cells = `${count}${recent ? ' more' : ''} cell${count === 1 ? '' : 's'}`;
       return {
-        title: `Delete ${count} cells?`,
-        action: `Delete ${count} cells`,
-        facts: [notebook],
+        title: `Delete ${cells}?`,
+        action: `Delete ${cells}`,
+        facts: [
+          notebook,
+          ...(recent ? [{ label: 'Already deleted', value: `${recent}, in the last hour` }] : []),
+        ],
         tone: 'danger',
       };
     }
@@ -37,13 +51,31 @@ export function approvalFor(
       warning: 'All variables and loaded data will be lost. The cells stay.',
     };
   }
-  if (method === 'environment' && params.accelerator && params.accelerator !== 'none') {
-    const name = params.accelerator === 'tpu_v5e8' ? 'TPU v5e-8' : 'GPU T4 x2';
+  if (method === 'environment') {
+    const machine =
+      params.accelerator && params.accelerator !== 'none'
+        ? params.accelerator === 'tpu_v5e8'
+          ? 'TPU v5e-8'
+          : 'GPU T4 x2'
+        : null;
+    if (!machine && params.internet !== true) return null;
     return {
-      title: `Switch this notebook to a ${name.slice(0, 3)}?`,
-      action: 'Switch',
-      facts: [notebook, { label: 'Machine', value: name }],
-      warning: 'Sessions started on it use your weekly quota.',
+      title: machine
+        ? `Switch this notebook to a ${machine.slice(0, 3)}?`
+        : 'Turn on internet for this notebook?',
+      action: machine ? 'Switch' : 'Turn on',
+      facts: [
+        notebook,
+        ...(machine ? [{ label: 'Machine', value: machine }] : []),
+        ...(params.internet ? [{ label: 'Internet', value: 'Turned on' }] : []),
+      ],
+      warning: [
+        machine && 'Sessions started on it use your weekly quota.',
+        params.internet &&
+          'With internet, code can send the data attached to this notebook anywhere.',
+      ]
+        .filter(Boolean)
+        .join(' '),
     };
   }
   if (method === 'session' && params.action === 'start') {
